@@ -1,36 +1,45 @@
 package com.electrician.tracker.ui.util.view;
 
+import java.util.List;
+
 import com.electrician.tracker.dto.job.JobSummary;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
 import com.electrician.tracker.ui.util.format.Bicimlendirici;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
-import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Small "title / big value / optional caption" boxes used for the main-screen
- * cards and a job's figures, so every total reads the same way. A job's row
- * shows the VAT split under its grand total instead of a separate table:
+ * Small "title / big value" boxes used for the main-screen cards and a job's
+ * figures, so every total reads the same way.
+ *
+ * <p>A job's boxes carry the figure and nothing else. The arithmetic behind
+ * them used to sit in a caption, which made the box as wide as its longest
+ * sentence; it now lives behind the small "i" in the title
+ * ({@link FigureBreakdown}), so the boxes can be narrow and all six fit on one
+ * line. Anything qualifying the figure — a missing purchase price, say — is
+ * written there too, at the foot of the sum it affects.
+ *
  * <pre>
- * Toplam (KDV dahil)   Tahsil Edilen   Kalan        Kâr (KDV hariç)
- * 12.000,00 ₺          5.000,00 ₺      7.000,00 ₺   3.000,00 ₺
- * KDV'siz 10.000 + KDV 2.000
+ * Toplam (KDV dahil) ⓘ   Şantiye Bakiyesi ⓘ   Tahsil Edilen   Kâr ⓘ      Kalan ⓘ
+ * 225.292,00 ₺           939.900,00 ₺         50.000,00 ₺     153.050 ₺  175.292 ₺
  * </pre>
- * A box whose number is the result of a sum carries a small "i" next to its
- * title; clicking it shows the sum line by line (see {@link FigureBreakdown}).
- * A site taken on for an agreed figure gains two more boxes: what is left of
- * that figure in money, and what is left of it once the materials are counted
- * at the price they are sold on at.
  */
 public final class StatBoxes {
 
     private static final double BOX_SPACING = 2;
-    private static final double ROW_SPACING = 12;
-    private static final double TITLE_SPACING = 6;
+    private static final double ROW_SPACING = 10;
+    private static final double TITLE_SPACING = 5;
+    /** Below this the boxes stop being readable, so the row folds instead. */
+    private static final double MIN_BOX_WIDTH = 158;
+    private static final int WIDE_COLUMNS = 6;
+    private static final int FOLDED_COLUMNS = 3;
+    private static final int NARROW_COLUMNS = 2;
 
     private StatBoxes() {
     }
@@ -42,25 +51,32 @@ public final class StatBoxes {
 
     /** One box whose title carries the "i" that explains {@code breakdown}. */
     public static VBox box(String title, String value, String caption, FigureBreakdown breakdown) {
-        Label titleLabel = new Label(title);
-        titleLabel.getStyleClass().add("stat-title");
-        VBox box = new VBox(BOX_SPACING, titleRow(titleLabel, breakdown));
-        Label valueLabel = new Label(value);
-        valueLabel.getStyleClass().add("stat-value");
-        box.getChildren().add(valueLabel);
-        box.getStyleClass().add("stat-box");
+        VBox box = compactBox(title, value, breakdown);
         if (caption != null) {
             Label captionLabel = new Label(caption);
             captionLabel.getStyleClass().add("stat-caption");
+            captionLabel.setWrapText(true);
             box.getChildren().add(captionLabel);
         }
         return box;
     }
 
-    /** The title, with the explanation mark pushed to the right of the box. */
+    /** Title and figure only; everything else is behind the "i". */
+    private static VBox compactBox(String title, String value, FigureBreakdown breakdown) {
+        Label titleLabel = new Label(title);
+        titleLabel.getStyleClass().add("stat-title");
+        Label valueLabel = new Label(value);
+        valueLabel.getStyleClass().add("stat-value");
+        VBox box = new VBox(BOX_SPACING, titleRow(titleLabel, breakdown), valueLabel);
+        box.getStyleClass().add("stat-box");
+        return box;
+    }
+
+    /** The title, with the explanation "i" at the right edge. */
     private static HBox titleRow(Label title, FigureBreakdown breakdown) {
         HBox row = new HBox(TITLE_SPACING, title);
         row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("stat-title-row");
         if (breakdown != null) {
             Region spacer = new Region();
             HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -70,26 +86,74 @@ public final class StatBoxes {
     }
 
     /**
-     * Grand total (with its VAT split), collected, remaining and profit of one
-     * job; only the grand total when the summary carries no financial figures.
-     * The boxes wrap onto a second line rather than running off the edge, so a
-     * site with an agreed figure still shows all of them on a narrow window.
+     * A job's figures, ending with what the customer still owes because that
+     * is the one the eye looks for last.
+     *
+     * <p>They lay out as one band across a wide window and fold into even
+     * rows of three when there is no room, rather than leaving a single box
+     * stranded on a line of its own.
      */
-    public static FlowPane jobRow(JobSummary summary) {
-        FlowPane row = new FlowPane(ROW_SPACING, ROW_SPACING);
+    public static GridPane jobRow(JobSummary summary) {
+        List<VBox> boxes = jobBoxes(summary);
+        GridPane row = new GridPane();
         row.getStyleClass().add("stat-row");
-        row.getChildren().add(totalBox(summary));
-        if (!summary.hasFinancials()) {
-            return row;
+        row.setHgap(ROW_SPACING);
+        row.setVgap(ROW_SPACING);
+        row.setMinWidth(0);
+        for (VBox box : boxes) {
+            box.setMaxWidth(Double.MAX_VALUE);
+            box.setMaxHeight(Double.MAX_VALUE);
         }
-        if (summary.hasInitialBalance()) {
-            row.getChildren().addAll(initialBalanceBox(summary), balanceAfterMaterialSaleBox(summary));
-        }
-        row.getChildren().addAll(
-                box(DialogUtil.message("home.stat.collected"), Bicimlendirici.money(summary.collectedTotal()), null),
-                remainingBox(summary),
-                profitBox(summary));
+        layOut(row, boxes, columnsFor(boxes.size(), Double.MAX_VALUE));
+        // Re-folding costs a relayout, so it happens only when the count changes.
+        row.widthProperty().addListener((observable, previous, width) -> {
+            int columns = columnsFor(boxes.size(), width.doubleValue());
+            if (columns != row.getColumnConstraints().size()) {
+                layOut(row, boxes, columns);
+            }
+        });
         return row;
+    }
+
+    private static List<VBox> jobBoxes(JobSummary summary) {
+        VBox total = totalBox(summary);
+        if (!summary.hasFinancials()) {
+            return List.of(total);
+        }
+        VBox collected = compactBox(DialogUtil.message("home.stat.collected"),
+                Bicimlendirici.money(summary.collectedTotal()), null);
+        if (!summary.hasInitialBalance()) {
+            return List.of(total, collected, profitBox(summary), remainingBox(summary));
+        }
+        return List.of(total, initialBalanceBox(summary), balanceAfterMaterialSaleBox(summary), collected,
+                profitBox(summary), remainingBox(summary));
+    }
+
+    /** How many boxes fit across {@code width}, never more than there are. */
+    private static int columnsFor(int boxCount, double width) {
+        int fitting;
+        if (width >= WIDE_COLUMNS * MIN_BOX_WIDTH) {
+            fitting = WIDE_COLUMNS;
+        } else if (width >= FOLDED_COLUMNS * MIN_BOX_WIDTH) {
+            fitting = FOLDED_COLUMNS;
+        } else {
+            fitting = NARROW_COLUMNS;
+        }
+        return Math.min(fitting, boxCount);
+    }
+
+    private static void layOut(GridPane row, List<VBox> boxes, int columns) {
+        row.getChildren().clear();
+        row.getColumnConstraints().clear();
+        for (int i = 0; i < columns; i++) {
+            ColumnConstraints column = new ColumnConstraints();
+            column.setPercentWidth(100.0 / columns);
+            column.setFillWidth(true);
+            row.getColumnConstraints().add(column);
+        }
+        for (int i = 0; i < boxes.size(); i++) {
+            row.add(boxes.get(i), i % columns, i / columns);
+        }
     }
 
     /**
@@ -105,9 +169,10 @@ public final class StatBoxes {
                                 summary.saleExcludingVat().subtract(summary.materialSaleTotalExcludingVat()))
                         .plus("breakdown.line.vat", summary.saleVatAmount())
                         .result("breakdown.line.invoiced", summary.saleIncludingVat())
+                        .note(summary.saleVat().hasVat() ? "breakdown.total.note" : "home.stat.noVat")
                 : null;
-        return box(DialogUtil.message("home.stat.total"), Bicimlendirici.money(summary.saleIncludingVat()),
-                vatCaption(summary), breakdown);
+        return compactBox(DialogUtil.message("home.stat.total"), Bicimlendirici.money(summary.saleIncludingVat()),
+                breakdown);
     }
 
     /** What the customer still owes, charges less what has come in. */
@@ -117,18 +182,13 @@ public final class StatBoxes {
                 .minus("breakdown.line.collected", summary.collectedTotal())
                 .result("breakdown.line.owed", summary.remaining())
                 .note("breakdown.remaining.note");
-        VBox box = box(DialogUtil.message("home.stat.remaining"), Bicimlendirici.money(summary.remaining()), null,
+        VBox box = compactBox(DialogUtil.message("home.stat.remaining"), Bicimlendirici.money(summary.remaining()),
                 breakdown);
         box.getStyleClass().add(summary.isFullyPaid() ? "stat-box-ok" : "stat-box-due");
         return box;
     }
 
-    /**
-     * The caption names the two figures the big number is made of, so the
-     * subtraction can be done in the reader's head and comes out right. What
-     * the customer has been invoiced is deliberately not here: it is a
-     * different subtraction and belongs to the total box.
-     */
+    /** The money still in hand out of what the site was taken on for. */
     private static VBox initialBalanceBox(JobSummary summary) {
         FigureBreakdown breakdown = FigureBreakdown.of("breakdown.initialBalance.title")
                 .first("breakdown.line.initialBalance", summary.initialBalance())
@@ -141,12 +201,8 @@ public final class StatBoxes {
             breakdown.note("home.stat.missingPurchasePrice",
                     String.valueOf(summary.materialPurchasePriceMissingCount()));
         }
-        VBox box = box(DialogUtil.message("home.stat.initialBalance"),
-                Bicimlendirici.money(summary.initialBalanceRemaining()),
-                DialogUtil.message("home.stat.initialBalanceCaption",
-                        Bicimlendirici.money(summary.initialBalance()),
-                        Bicimlendirici.money(summary.initialBalanceSpent())),
-                breakdown);
+        VBox box = compactBox(DialogUtil.message("home.stat.initialBalance"),
+                Bicimlendirici.money(summary.initialBalanceRemaining()), breakdown);
         // Only an overrun is marked; a healthy balance needs no colour of its own.
         if (summary.isInitialBalanceOverrun()) {
             box.getStyleClass().add("stat-box-due");
@@ -156,9 +212,7 @@ public final class StatBoxes {
 
     /**
      * How much of the agreed figure the materials have not covered yet, taken
-     * at the price they are sold on at rather than what they cost. It answers
-     * "how much of the job is still ahead of me", which is a different
-     * question from how much money is left in hand.
+     * at the price they are sold on at rather than what they cost.
      */
     private static VBox balanceAfterMaterialSaleBox(JobSummary summary) {
         FigureBreakdown breakdown = FigureBreakdown.of("breakdown.balanceAfterMaterialSale.title")
@@ -167,25 +221,12 @@ public final class StatBoxes {
                 .result("breakdown.line.notCoveredYet", summary.initialBalanceAfterMaterialSale())
                 .note("breakdown.balanceAfterMaterialSale.note",
                         Bicimlendirici.money(summary.materialSaleTotalIncludingVat()));
-        return box(DialogUtil.message("home.stat.balanceAfterMaterialSale"),
-                Bicimlendirici.money(summary.initialBalanceAfterMaterialSale()),
-                DialogUtil.message("home.stat.balanceAfterMaterialSaleCaption",
-                        Bicimlendirici.money(summary.initialBalance()),
-                        Bicimlendirici.money(summary.materialSaleTotalExcludingVat())),
-                breakdown);
-    }
-
-    private static String vatCaption(JobSummary summary) {
-        if (!summary.saleVat().hasVat()) {
-            return DialogUtil.message("home.stat.noVat");
-        }
-        return DialogUtil.message("home.stat.vatSplit", Bicimlendirici.money(summary.saleExcludingVat()),
-                Bicimlendirici.money(summary.saleVatAmount()));
+        return compactBox(DialogUtil.message("home.stat.balanceAfterMaterialSale"),
+                Bicimlendirici.money(summary.initialBalanceAfterMaterialSale()), breakdown);
     }
 
     /** Profit, with the subtraction behind it spelled out line by line. */
     private static VBox profitBox(JobSummary summary) {
-        String caption = summary.isProfitEstimated() ? DialogUtil.message("home.stat.profitEstimated") : null;
         FigureBreakdown breakdown = FigureBreakdown.of("breakdown.profit.title")
                 .first("breakdown.line.saleExcludingVat", summary.saleExcludingVat())
                 .minus("breakdown.line.materialPurchase", summary.materialPurchaseTotal())
@@ -197,7 +238,7 @@ public final class StatBoxes {
             breakdown.note("home.stat.missingPurchasePrice",
                     String.valueOf(summary.materialPurchasePriceMissingCount()));
         }
-        return box(DialogUtil.message("home.stat.profit"), Bicimlendirici.money(summary.profit()), caption,
+        return compactBox(DialogUtil.message("home.stat.profit"), Bicimlendirici.money(summary.profit()),
                 breakdown);
     }
 }
