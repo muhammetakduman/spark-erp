@@ -77,9 +77,10 @@ class DashboardCalculatorTest {
     void monthlyProfitUsesVatExclusiveAmountsOfTheMonthOnly() {
         DashboardFigures figures = new DashboardCalculator().calculate(board, SEPTEMBER);
 
-        // Active site: sale 150 (excl. 20% VAT) + labor fee 1000 − purchase 100 = 1050 (wages are not deducted)
+        // Active site: sale 150 (excl. 20% VAT) + labor fee 1000 − purchase 100 − half a day's wage 250 = 800
         // Completed site: sale 200 − no purchase price = 200 (fees are from August)
-        assertThat(figures.monthlyProfit()).isEqualByComparingTo("1250.00");
+        assertThat(figures.monthlyRevenue()).isEqualByComparingTo("1350.00");
+        assertThat(figures.monthlyProfit()).isEqualByComparingTo("1000.00");
         assertThat(figures.monthlyProfitEstimated()).isTrue();
     }
 

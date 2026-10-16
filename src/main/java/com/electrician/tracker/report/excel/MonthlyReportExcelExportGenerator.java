@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 public class MonthlyReportExcelExportGenerator {
 
     private static final String[] JOB_HEADERS = {
-            "Tarih", "Müşteri", "İş", "Tip", "Malzeme (alış)", "Puantaj Günü", "Yevmiye (kâra dahil değil)",
+            "Tarih", "Müşteri", "İş", "Tip", "Malzeme (alış)", "Puantaj Günü", "Yevmiye",
             "Ciro (KDV'siz)", "KDV", "Maliyet", "Kâr", "Tahsil Edilen", "Tahsil Edilmeyen"
     };
     private static final String[] MATERIAL_HEADERS = { "Ürün", "Miktar", "Birim", "Toplam Alış", "Toplam Satış" };

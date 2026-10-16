@@ -250,10 +250,11 @@ class AylikRaporEntegrasyonTest {
         assertThat(a.saleVat().rates().get(0).rate()).isEqualTo(20);
         assertThat(a.saleVatAmount()).isEqualByComparingTo("2266.67");
         assertThat(a.saleIncludingVat()).isEqualByComparingTo("15280.00");
-        // 9. Cost = material purchase 1.850 + 5.600 + 1.080 = 8.530 (wages are not a cost)
-        assertThat(a.costExcludingVat()).isEqualByComparingTo("8530.00");
-        // 10. Profit 13.013,33 − 8.530 = 4.483,33, estimated (1 line without purchase price)
-        assertThat(a.profit()).isEqualByComparingTo("4483.33");
+        // 9. Cost = material purchase (1.850 + 5.600 + 1.080 = 8.530) + wages 12.750 = 21.280
+        assertThat(a.materialPurchaseTotal()).isEqualByComparingTo("8530.00");
+        assertThat(a.costExcludingVat()).isEqualByComparingTo("21280.00");
+        // 10. Profit 13.013,33 − 21.280 = −8.266,67: six and a half days of crew cost more than the margin
+        assertThat(a.profit()).isEqualByComparingTo("-8266.67");
         assertThat(a.isProfitEstimated()).isTrue();
         // 11. Collected 20.000; 15.280 − 20.000 = −4.720 → overpaid, nothing owed
         assertThat(a.collectedTotal()).isEqualByComparingTo("20000.00");
@@ -290,12 +291,17 @@ class AylikRaporEntegrasyonTest {
         MonthlyReport september = aylikRaporService.monthly(board, SEPTEMBER, ReportJobFilter.ALL);
         ReportTotals t = september.totals();
         // 15. Revenue 13.013,33 + 700 + 1.640 + 800 = 16.153,33; VAT (info) 2.266,67
-        //     Cost 8.530 + 450 + 90 = 9.070; profit 7.083,33 (estimated, 1 line)
-        //     Uncollected: A 0 (overpaid) + B 700 + S1 0 + S2 800 = 1.500; wages (info) 12.750 + 2.500 = 15.250
+        //     Cost: material 8.530 + 450 + 90 = 9.070 plus wages 15.250 = 24.320; profit −8.166,67
+        //     Uncollected: A 0 (overpaid) + B 700 + S1 0 + S2 800 = 1.500; wages 12.750 + 2.500 = 15.250
         assertThat(t.revenue()).isEqualByComparingTo("16153.33");
         assertThat(t.vatAmount()).isEqualByComparingTo("2266.67");
-        assertThat(t.cost()).isEqualByComparingTo("9070.00");
-        assertThat(t.profit()).isEqualByComparingTo("7083.33");
+        assertThat(t.materialCost()).isEqualByComparingTo("9070.00");
+        assertThat(t.cost()).isEqualByComparingTo("24320.00");
+        assertThat(t.profit()).isEqualByComparingTo("-8166.67");
+        // The main screen reads the same month through the same rule.
+        DashboardFigures mainScreen = jobSummaryService.loadDashboard(SEPTEMBER);
+        assertThat(mainScreen.monthlyRevenue()).isEqualByComparingTo(t.revenue());
+        assertThat(mainScreen.monthlyProfit()).isEqualByComparingTo(t.profit());
         assertThat(t.uncollected()).isEqualByComparingTo("1500.00");
         assertThat(t.wageTotal()).isEqualByComparingTo("15250.00");
         assertThat(t.missingPurchasePriceCount()).isEqualTo(1);
@@ -303,12 +309,12 @@ class AylikRaporEntegrasyonTest {
         assertThat(september.rows()).extracting(MonthlyReportRow::jobId)
                 .containsExactly(siteA.getId(), siteB.getId(), service1.getId(), service2.getId());
 
-        // 17. August: only Site C — revenue 350, cost 225, profit 125, uncollected 350, wage 1.500
+        // 17. August: only Site C — revenue 350, cost 225 material + 1.500 wage, profit −1.375
         MonthlyReport august = aylikRaporService.monthly(board, AUGUST, ReportJobFilter.ALL);
         assertThat(august.rows()).extracting(MonthlyReportRow::jobId).containsExactly(siteC.getId());
         assertThat(august.totals().revenue()).isEqualByComparingTo("350.00");
-        assertThat(august.totals().cost()).isEqualByComparingTo("225.00");
-        assertThat(august.totals().profit()).isEqualByComparingTo("125.00");
+        assertThat(august.totals().cost()).isEqualByComparingTo("1725.00");
+        assertThat(august.totals().profit()).isEqualByComparingTo("-1375.00");
         assertThat(august.totals().uncollected()).isEqualByComparingTo("350.00");
         assertThat(august.totals().wageTotal()).isEqualByComparingTo("1500.00");
 
@@ -353,7 +359,7 @@ class AylikRaporEntegrasyonTest {
             assertThat(month.totals().revenue().signum() != 0).as(month.month().toString()).isEqualTo(filled);
         });
         assertThat(year.total().revenue()).isEqualByComparingTo("16503.33");
-        assertThat(year.total().profit()).isEqualByComparingTo("7208.33");
+        assertThat(year.total().profit()).isEqualByComparingTo("-9541.67");
         assertThat(year.total().uncollected()).isEqualByComparingTo("1850.00");
     }
 
@@ -370,14 +376,14 @@ class AylikRaporEntegrasyonTest {
             Row total = jobs.getRow(5);
             assertThat(total.getCell(0).getStringCellValue()).isEqualTo("TOPLAM");
             assertThat(total.getCell(7).getNumericCellValue()).isEqualTo(16153.33);
-            assertThat(total.getCell(10).getNumericCellValue()).isEqualTo(7083.33);
+            assertThat(total.getCell(10).getNumericCellValue()).isEqualTo(-8166.67);
         }
         // PDF: opens and shows the same totals
         Path pdf = Files.createTempFile("aylik-rapor", ".pdf");
         aylikRaporService.exportPdf(september, pdf);
         try (PdfReader reader = new PdfReader(Files.readAllBytes(pdf))) {
             String text = new PdfTextExtractor(reader).getTextFromPage(1);
-            assertThat(text).contains("16.153,33").contains("7.083,33").contains("1.500,00");
+            assertThat(text).contains("16.153,33").contains("-8.166,67").contains("1.500,00");
         }
         Files.deleteIfExists(excel);
         Files.deleteIfExists(pdf);

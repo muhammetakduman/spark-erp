@@ -6,10 +6,10 @@ import com.electrician.tracker.dto.job.JobSummary;
 
 /**
  * Summed figures of a set of jobs, all VAT-exclusive except {@code vatAmount}
- * (shown for information). {@code cost} is the material purchase cost only;
- * {@code wageTotal} is recorded attendance, shown but never deducted from
- * profit. {@code uncollected} sums what customers still owe (overpayments do
- * not reduce it).
+ * (shown for information). {@code cost} is material purchase plus wages, so
+ * {@code materialCost} and {@code wageTotal} are the two halves of it shown
+ * separately. {@code uncollected} sums what customers still owe (overpayments
+ * do not reduce it).
  */
 public record ReportTotals(
         int jobCount,

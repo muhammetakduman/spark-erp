@@ -37,7 +37,7 @@ public class MonthlyReportPdfGenerator {
     private static final Font NORMAL_FONT = PdfFonts.regular(9);
     private static final Font BOLD_FONT = PdfFonts.bold(9);
     private static final String[] JOB_HEADERS = {
-            "Tarih", "Müşteri", "İş", "Tip", "Malzeme", "Yevmiye*", "Ciro", "Maliyet", "Kâr", "Tahsilat"
+            "Tarih", "Müşteri", "İş", "Tip", "Malzeme", "Yevmiye", "Ciro", "Maliyet", "Kâr", "Tahsilat"
     };
     private static final float[] JOB_WIDTHS = { 8, 16, 18, 7, 9, 9, 9, 9, 9, 10 };
     /** Keeps a section title off the top border of the table under it. */
@@ -72,7 +72,8 @@ public class MonthlyReportPdfGenerator {
         ReportTotals totals = report.totals();
         document.add(new Paragraph("Ciro (KDV'siz): " + Bicimlendirici.money(totals.revenue())
                 + "   ·   KDV (bilgi): " + Bicimlendirici.money(totals.vatAmount()), SECTION_FONT));
-        document.add(new Paragraph("Maliyet (malzeme alışı): " + Bicimlendirici.money(totals.cost()), SECTION_FONT));
+        document.add(new Paragraph("Maliyet (malzeme alışı + yevmiye): " + Bicimlendirici.money(totals.cost()),
+                SECTION_FONT));
         String estimated = totals.isProfitEstimated()
                 ? "  (tahmini – " + totals.missingPurchasePriceCount() + " kalemde alış fiyatı yok)" : "";
         document.add(new Paragraph("Kâr: " + Bicimlendirici.money(totals.profit()) + estimated, SECTION_FONT));
@@ -98,7 +99,7 @@ public class MonthlyReportPdfGenerator {
         table.addCell(totalCaption);
         addFigures(table, report.totals(), BOLD_FONT);
         document.add(table);
-        document.add(new Paragraph("* Yevmiye yalnızca bilgi içindir; maliyete ve kâra dahil edilmez.", NORMAL_FONT));
+        document.add(new Paragraph("Maliyet = malzeme alışı + yevmiye.  Kâr = ciro (KDV'siz) − maliyet.", NORMAL_FONT));
         document.add(new Paragraph(" "));
     }
 

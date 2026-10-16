@@ -233,9 +233,11 @@ class ReleaseCheckIntegrationTest {
         assertThat(summary.saleExcludingVat()).isEqualByComparingTo("16575.00");
         assertThat(summary.saleVatAmount()).isEqualByComparingTo("2095.00");
         assertThat(summary.saleIncludingVat()).isEqualByComparingTo("18670.00");
-        // Cost: 350 + 900 + 4.125 = 5.375; profit 11.200 (estimated: the relay has no purchase price)
-        assertThat(summary.costExcludingVat()).isEqualByComparingTo("5375.00");
-        assertThat(summary.profit()).isEqualByComparingTo("11200.00");
+        // Material purchase: 350 + 900 + 4.125 = 5.375 (estimated: the relay has no purchase price)
+        assertThat(summary.materialPurchaseTotal()).isEqualByComparingTo("5375.00");
+        // Cost: 5.375 material + 9.750 wages = 15.125; profit 16.575 - 15.125 = 1.450
+        assertThat(summary.costExcludingVat()).isEqualByComparingTo("15125.00");
+        assertThat(summary.profit()).isEqualByComparingTo("1450.00");
         assertThat(summary.materialPurchasePriceMissingCount()).isEqualTo(1);
         // Payments 5.000 + 7.500 + 2.000 = 14.500; remaining 4.170
         assertThat(summary.collectedTotal()).isEqualByComparingTo("14500.00");
@@ -261,15 +263,19 @@ class ReleaseCheckIntegrationTest {
     void dashboardAndReports() {
         DashboardFigures dashboard = jobSummaryService.loadDashboard(SEPTEMBER);
         assertThat(dashboard.monthlyRevenue()).isEqualByComparingTo("18715.00");
-        assertThat(dashboard.monthlyProfit()).isEqualByComparingTo("13265.00");
+        // Site 16.575 - 15.125 = 1.450, service 2.140 - 75 = 2.065
+        assertThat(dashboard.monthlyProfit()).isEqualByComparingTo("3515.00");
 
         MonthlyReport september = aylikRaporService.monthly(SEPTEMBER, ReportJobFilter.ALL);
         ReportTotals totals = september.totals();
         assertThat(september.rows()).hasSize(2);
         assertThat(totals.revenue()).isEqualByComparingTo("18715.00");
         assertThat(totals.vatAmount()).isEqualByComparingTo("2345.00");
-        assertThat(totals.cost()).isEqualByComparingTo("5450.00");
-        assertThat(totals.profit()).isEqualByComparingTo("13265.00");
+        assertThat(totals.cost()).isEqualByComparingTo("15200.00");
+        assertThat(totals.profit()).isEqualByComparingTo("3515.00");
+        // The main screen and the monthly report go through the same rule, so they cannot disagree.
+        assertThat(totals.revenue()).isEqualByComparingTo(dashboard.monthlyRevenue());
+        assertThat(totals.profit()).isEqualByComparingTo(dashboard.monthlyProfit());
         assertThat(totals.collected()).isEqualByComparingTo("15500.00");
         assertThat(totals.uncollected()).isEqualByComparingTo("5560.00");
         assertThat(totals.wageTotal()).isEqualByComparingTo("9750.00");
@@ -298,7 +304,7 @@ class ReleaseCheckIntegrationTest {
         MonthlyReport september = aylikRaporService.monthly(SEPTEMBER, ReportJobFilter.ALL);
         Path monthlyPdf = outputFolder.resolve("3-aylik-rapor.pdf");
         aylikRaporService.exportPdf(september, monthlyPdf);
-        assertThat(pdfText(monthlyPdf)).contains("18.715,00", "13.265,00", "5.560,00");
+        assertThat(pdfText(monthlyPdf)).contains("18.715,00", "3.515,00", "5.560,00");
 
         Path monthlyExcel = outputFolder.resolve("4-aylik-rapor.xlsx");
         aylikRaporService.exportExcel(september, monthlyExcel);
@@ -306,7 +312,7 @@ class ReleaseCheckIntegrationTest {
             Row total = workbook.getSheet("İşler").getRow(3);
             assertThat(total.getCell(0).getStringCellValue()).isEqualTo("TOPLAM");
             assertThat(total.getCell(7).getNumericCellValue()).isEqualTo(18715.0);
-            assertThat(total.getCell(10).getNumericCellValue()).isEqualTo(13265.0);
+            assertThat(total.getCell(10).getNumericCellValue()).isEqualTo(3515.0);
             assertThat(total.getCell(12).getNumericCellValue()).isEqualTo(5560.0);
             assertThat(total.getCell(12).getCellStyle().getDataFormatString()).isEqualTo("#,##0.00");
         }

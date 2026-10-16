@@ -16,9 +16,12 @@ import com.electrician.tracker.dto.employee.EmployeeWageSummary;
  * Profit is always computed on VAT-exclusive amounts; the remaining balance
  * is what the customer still owes including VAT. {@code foreignCurrencyLineCount}: lines
  * bought in dollars or euros (their lira value uses the purchase-day rate).
+ * {@code costExcludingVat} is what the job consumed: the purchase price of
+ * its materials plus the wages of everyone who worked on it.
  * {@code initialBalance} is the figure a site was taken on for and
- * {@code initialBalanceRemaining} how much of it the charges so far leave
- * untouched; both are {@code null} for services and for sites without an
+ * {@code initialBalanceRemaining} what is left of it once that cost is taken
+ * out — the money still in hand, not the part of the job still to do (that is
+ * the sale). Both are {@code null} for services and for sites without an
  * agreed figure.
  */
 public record JobSummary(
@@ -58,6 +61,24 @@ public record JobSummary(
     /** Lines without a purchase price add no cost, so the profit is only an estimate. */
     public boolean isProfitEstimated() {
         return materialPurchasePriceMissingCount > 0;
+    }
+
+    /** Of the agreed figure, the share already spent; 0 when nothing has been. */
+    public BigDecimal initialBalanceSpent() {
+        return initialBalance == null || initialBalanceRemaining == null ? null
+                : initialBalance.subtract(initialBalanceRemaining);
+    }
+
+    /**
+     * What is left of the agreed figure once the materials are counted at the
+     * price the customer is charged for them, not what they cost to buy. It
+     * answers a different question from {@link #initialBalanceRemaining()}:
+     * not "how much of my money is left" but "how much of the figure I quoted
+     * have the materials not covered yet". VAT is left out, as everywhere the
+     * two are compared.
+     */
+    public BigDecimal initialBalanceAfterMaterialSale() {
+        return initialBalance == null ? null : initialBalance.subtract(materialSaleTotalExcludingVat);
     }
 
     /** A site whose agreed figure was entered; only then is a balance shown. */

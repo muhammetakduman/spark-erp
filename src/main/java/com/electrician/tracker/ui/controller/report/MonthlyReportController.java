@@ -26,6 +26,7 @@ import com.electrician.tracker.service.report.AylikRaporService;
 import com.electrician.tracker.ui.util.format.Bicimlendirici;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
 import com.electrician.tracker.ui.util.navigation.JobNavigator;
+import com.electrician.tracker.ui.util.view.FigureBreakdown;
 import com.electrician.tracker.ui.util.view.StatBoxes;
 import com.electrician.tracker.ui.util.table.TableSorting;
 import com.electrician.tracker.ui.util.task.TaskRunner;
@@ -267,15 +268,39 @@ public class MonthlyReportController {
                 ? DialogUtil.message("report.card.profitEstimated", totals.missingPurchasePriceCount()) : null;
         cards.getChildren().setAll(
                 card("report.card.revenue", totals.revenue(),
-                        DialogUtil.message("report.card.revenueCaption", Bicimlendirici.money(totals.vatAmount()))),
+                        DialogUtil.message("report.card.revenueCaption", Bicimlendirici.money(totals.vatAmount())),
+                        FigureBreakdown.of("breakdown.monthlyRevenue.title")
+                                .result("breakdown.line.monthlyRevenue", totals.revenue())
+                                .note("breakdown.month.rule")),
                 card("report.card.cost", totals.cost(),
-                        DialogUtil.message("report.card.costCaption", Bicimlendirici.money(totals.wageTotal()))),
-                card("report.card.profit", totals.profit(), profitCaption),
-                card("report.card.uncollected", totals.uncollected(), null));
+                        DialogUtil.message("report.card.costCaption", Bicimlendirici.money(totals.wageTotal())),
+                        FigureBreakdown.of("breakdown.monthlyCost.title")
+                                .first("breakdown.line.monthlyMaterialCost", totals.materialCost())
+                                .plus("breakdown.line.monthlyWages", totals.wageTotal())
+                                .result("breakdown.line.cost", totals.cost())),
+                card("report.card.profit", totals.profit(), profitCaption, profitBreakdown(totals)),
+                card("report.card.uncollected", totals.uncollected(), null,
+                        FigureBreakdown.of("breakdown.siteReceivable.title")
+                                .result("breakdown.line.owed", totals.uncollected())
+                                .note("breakdown.receivable.note")));
     }
 
-    private VBox card(String titleKey, BigDecimal value, String caption) {
-        VBox card = StatBoxes.box(DialogUtil.message(titleKey), Bicimlendirici.money(value), caption);
+    /** The month's profit as the subtraction it is, line by line. */
+    private static FigureBreakdown profitBreakdown(ReportTotals totals) {
+        FigureBreakdown breakdown = FigureBreakdown.of("breakdown.monthlyProfit.title")
+                .first("breakdown.line.monthlyRevenue", totals.revenue())
+                .minus("breakdown.line.monthlyMaterialCost", totals.materialCost())
+                .minus("breakdown.line.monthlyWages", totals.wageTotal())
+                .result("breakdown.line.profit", totals.profit())
+                .note("breakdown.month.rule");
+        if (totals.isProfitEstimated()) {
+            breakdown.note("home.stat.missingPurchasePrice", String.valueOf(totals.missingPurchasePriceCount()));
+        }
+        return breakdown;
+    }
+
+    private VBox card(String titleKey, BigDecimal value, String caption, FigureBreakdown breakdown) {
+        VBox card = StatBoxes.box(DialogUtil.message(titleKey), Bicimlendirici.money(value), caption, breakdown);
         card.getStyleClass().add("summary-card");
         HBox.setHgrow(card, Priority.ALWAYS);
         return card;

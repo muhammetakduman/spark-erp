@@ -2,7 +2,6 @@ package com.electrician.tracker.service.report;
 
 import java.math.BigDecimal;
 import java.text.Collator;
-import java.time.LocalDate;
 import java.time.Month;
 import java.time.YearMonth;
 import java.util.Comparator;
@@ -10,13 +9,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Predicate;
 
 import com.electrician.tracker.domain.employee.Attendance;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.domain.material.MaterialItem;
 import com.electrician.tracker.domain.product.Product;
 import com.electrician.tracker.dto.job.JobBoard;
+import com.electrician.tracker.dto.job.JobSummary;
 import com.electrician.tracker.dto.material.MaterialSummaryLine;
 import com.electrician.tracker.dto.report.MonthlyReport;
 import com.electrician.tracker.dto.report.MonthlyReportRow;
@@ -29,24 +28,41 @@ import com.electrician.tracker.service.job.JobSummaryCalculator;
 
 /**
  * Pure monthly/yearly report figures from an already-loaded {@link JobBoard}.
- * Every money figure comes from the board's {@code JobSummary} (the same
- * numbers the main screen shows), so nothing is calculated twice.
  * <p>
- * A job counts in the month of its date: a site's start date, a service's
- * date. A September job paid in October is September revenue; what is still
- * owed shows as "tahsil edilmeyen".
+ * A month holds what happened in it: material lines and wages dated in the
+ * month, and a job's service and labor fees when the job started in it. The
+ * same rule drives the main screen ({@link JobSummaryCalculator#calculateForMonth}),
+ * so the two never disagree — a site opened in September whose materials
+ * arrived in October shows that spending under October on both.
+ * <p>
+ * A job therefore appears in every month it saw activity, not only the month
+ * it opened. What is collected and still owed are running balances of the
+ * whole job rather than monthly flows, because a receivable belongs to no
+ * single month.
  */
 public class AylikRaporHesaplayici {
 
     private static final Locale TURKISH = Locale.forLanguageTag("tr-TR");
 
+    private final JobSummaryCalculator summaryCalculator = new JobSummaryCalculator();
+
     public MonthlyReport monthly(JobBoard board, YearMonth month, ReportJobFilter filter) {
-        List<Job> jobs = jobsOf(board, filter, date -> YearMonth.from(date).equals(month));
-        List<MonthlyReportRow> rows = jobs.stream().map(job -> row(board, job)).toList();
+        List<Job> jobs = board.jobs().stream()
+                .filter(job -> filter.matches(job.getType()))
+                .filter(job -> JobSummaryCalculator.hasActivityIn(job, board.materialsFor(job.getId()),
+                        board.attendancesFor(job.getId()), month))
+                .sorted(Comparator.comparing(Job::getStartDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(Job::getId))
+                .toList();
+        List<MonthlyReportRow> rows = jobs.stream().map(job -> row(board, job, month)).toList();
         ReportTotals totals = rows.stream().map(MonthlyReportRow::figures).reduce(ReportTotals.ZERO, ReportTotals::plus);
-        List<MaterialItem> materials = jobs.stream().flatMap(job -> board.materialsFor(job.getId()).stream()).toList();
+        List<MaterialItem> materials = jobs.stream()
+                .flatMap(job -> board.materialsFor(job.getId()).stream())
+                .filter(item -> JobSummaryCalculator.isInMonth(item.getItemDate(), month))
+                .toList();
         List<Attendance> attendances = jobs.stream()
                 .flatMap(job -> board.attendancesFor(job.getId()).stream())
+                .filter(a -> JobSummaryCalculator.isInMonth(a.getAttendanceDate(), month))
                 .toList();
         return new MonthlyReport(month, filter, rows, totals, summarizeMaterials(materials),
                 AttendanceMath.summarizeByEmployee(attendances));
@@ -57,8 +73,18 @@ public class AylikRaporHesaplayici {
         for (Month month : Month.values()) {
             byMonth.put(YearMonth.of(year, month), ReportTotals.ZERO);
         }
-        for (Job job : jobsOf(board, filter, date -> date.getYear() == year)) {
-            byMonth.merge(YearMonth.from(job.getStartDate()), totalsOf(board, job), ReportTotals::plus);
+        for (YearMonth month : byMonth.keySet().stream().toList()) {
+            for (Job job : board.jobs()) {
+                if (!filter.matches(job.getType())) {
+                    continue;
+                }
+                if (JobSummaryCalculator.hasActivityIn(job, board.materialsFor(job.getId()),
+                        board.attendancesFor(job.getId()), month)) {
+                    byMonth.merge(month, ReportTotals.of(summaryCalculator.calculateForMonth(job,
+                            board.materialsFor(job.getId()), board.attendancesFor(job.getId()),
+                            board.paymentsFor(job.getId()), month)), ReportTotals::plus);
+                }
+            }
         }
         List<YearlyReport.MonthTotals> months = byMonth.entrySet().stream()
                 .map(entry -> new YearlyReport.MonthTotals(entry.getKey(), entry.getValue()))
@@ -67,21 +93,11 @@ public class AylikRaporHesaplayici {
         return new YearlyReport(year, filter, months, total);
     }
 
-    private static List<Job> jobsOf(JobBoard board, ReportJobFilter filter, Predicate<LocalDate> dateMatches) {
-        return board.jobs().stream()
-                .filter(job -> job.getStartDate() != null && dateMatches.test(job.getStartDate()))
-                .filter(job -> filter.matches(job.getType()))
-                .sorted(Comparator.comparing(Job::getStartDate).thenComparing(Job::getId))
-                .toList();
-    }
-
-    private static MonthlyReportRow row(JobBoard board, Job job) {
+    private MonthlyReportRow row(JobBoard board, Job job, YearMonth month) {
+        JobSummary monthly = summaryCalculator.calculateForMonth(job, board.materialsFor(job.getId()),
+                board.attendancesFor(job.getId()), board.paymentsFor(job.getId()), month);
         return new MonthlyReportRow(job.getId(), job.getStartDate(), job.getCustomer().getName(), job.getName(),
-                job.getType(), totalsOf(board, job));
-    }
-
-    private static ReportTotals totalsOf(JobBoard board, Job job) {
-        return ReportTotals.of(board.summaries().get(job.getId()));
+                job.getType(), ReportTotals.of(monthly));
     }
 
     /** Per product, most used first; purchase and sale VAT-exclusive, as in the job summaries. */

@@ -354,6 +354,50 @@
     -fx-font-size: 11px;
 }
 
+/* The little "i" that opens a figure's breakdown: quiet until pointed at. */
+.figure-info-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 2 0 2;
+    -fx-cursor: hand;
+}
+
+.figure-info-button .ikonli-font-icon {
+    -fx-icon-color: -color-muted;
+}
+
+.figure-info-button:hover .ikonli-font-icon {
+    -fx-icon-color: -color-secondary;
+}
+
+/* The breakdown window: a column of amounts the reader can add up. */
+.breakdown-grid {
+    -fx-padding: 4 0 0 0;
+}
+
+.breakdown-sign,
+.breakdown-label {
+    -fx-text-fill: -color-text;
+    -fx-font-size: 13px;
+}
+
+.breakdown-amount {
+    -fx-text-fill: -color-text;
+    -fx-font-size: 13px;
+    -fx-font-family: "Consolas", "Menlo", monospace;
+}
+
+.breakdown-result {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.breakdown-note {
+    -fx-text-fill: -color-muted;
+    -fx-font-size: 12px;
+    -fx-max-width: 420;
+}
+
 .stat-box-due .stat-value {
     -fx-text-fill: -color-error;
 }

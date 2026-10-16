@@ -118,8 +118,9 @@ class JobBoardIntegrationTest {
         assertThat(board.jobs()).extracting(Job::getId).contains(site.getId());
         JobSummary summary = board.summaries().get(site.getId());
         assertThat(summary).isNotNull();
-        // 10 * 8 (sale) - 10 * 5 (purchase) = 30; the wage is recorded but not deducted
-        assertThat(summary.profit()).isEqualByComparingTo("30.00");
+        // Sale 10 * 8 = 80; cost 10 * 5 purchase + 1.000 wage = 1.050, so the job is 970 in the red
+        assertThat(summary.costExcludingVat()).isEqualByComparingTo("1050.00");
+        assertThat(summary.profit()).isEqualByComparingTo("-970.00");
         assertThat(board.materialsFor(site.getId())).hasSize(1);
         assertThat(board.attendancesFor(site.getId())).hasSize(1);
     }

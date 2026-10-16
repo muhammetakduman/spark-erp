@@ -2,8 +2,11 @@ package com.electrician.tracker.service.job;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import com.electrician.tracker.domain.employee.Attendance;
 import com.electrician.tracker.domain.job.Job;
@@ -19,7 +22,9 @@ import com.electrician.tracker.service.material.MaterialPriceCalculator;
 
 /**
  * Pure calculation of {@link JobSummary} figures from already-loaded entity
- * lists. Kept free of Spring/repository dependencies so it can be unit
+ * lists. A job's cost is what it consumed — the VAT-exclusive purchase price
+ * of its materials plus the wages of everyone who worked on it — and its
+ * profit is the VAT-exclusive sale less that cost. Kept free of Spring/repository dependencies so it can be unit
  * tested directly against plain constructed entities. All VAT maths is
  * delegated to {@link KdvHesaplayici}.
  */
@@ -37,8 +42,11 @@ public class JobSummaryCalculator {
         BigDecimal attendanceTotal = AttendanceMath.totalWage(attendances);
         List<EmployeeWageSummary> employeeWageSummaries = AttendanceMath.summarizeByEmployee(attendances);
 
-        // Attendance is only recorded (days, wages); it never enters the job's cost or profit.
-        BigDecimal cost = materialPurchaseTotal;
+        // Wages are a real cost of the job: a site that paid three people for a
+        // week has spent that money as surely as it spent the money on cable.
+        // Leaving them out made every labour-heavy job look more profitable
+        // than it was.
+        BigDecimal cost = materialPurchaseTotal.add(attendanceTotal);
         BigDecimal profit = sale.excludingVat().subtract(cost);
 
         boolean isSite = job.getType() == JobType.SITE;
@@ -48,12 +56,13 @@ public class JobSummaryCalculator {
         BigDecimal remaining = settled ? BigDecimal.ZERO : sale.includingVat().subtract(collectedTotal);
         Boolean paymentReceived = isSite ? null : job.isPaymentReceived();
 
-        // What a site was taken on for, less everything charged to the customer
-        // so far: how much of the agreed figure is still untouched. Only sites
-        // carry it, and only when a figure was actually agreed.
+        // What a site was taken on for, less what has actually been spent out of
+        // it: the money still in hand. The figure the customer has been charged
+        // answers a different question (how much of the job is done) and is
+        // carried separately as the sale, so the card can show both.
         BigDecimal initialBalance = isSite ? job.getInitialBalance() : null;
         BigDecimal initialBalanceRemaining = initialBalance == null ? null
-                : scale(initialBalance.subtract(sale.includingVat()));
+                : scale(initialBalance.subtract(cost));
 
         return new JobSummary(
                 job.getId(),
@@ -77,6 +86,85 @@ public class JobSummaryCalculator {
                 initialBalanceRemaining,
                 paymentReceived,
                 countForeignCurrencyLines(materialItems));
+    }
+
+    /**
+     * The job's figures counting only what falls inside {@code month}: the
+     * material lines and the attendance dated in it, and the service and
+     * labor fees when the job itself started in it (a fee belongs to the month
+     * the job was taken on, there being no other date to hang it on).
+     *
+     * <p>This is the one rule by which a month is attributed, used by both the
+     * main screen and the monthly report, so the two can never disagree about
+     * what a month earned. Attributing by the line's own date is what makes a
+     * September job whose materials arrived in October count as October
+     * spending, which is how the month is actually closed.
+     *
+     * <p>What is collected and what is still owed are running balances rather
+     * than monthly flows, so they are taken from the job as a whole: a
+     * receivable does not belong to a month.
+     */
+    public JobSummary calculateForMonth(Job job, List<MaterialItem> materialItems, List<Attendance> attendances,
+            List<Payment> payments, YearMonth month) {
+        List<MaterialItem> monthMaterials = inMonth(materialItems, MaterialItem::getItemDate, month);
+        List<Attendance> monthAttendances = inMonth(attendances, Attendance::getAttendanceDate, month);
+        boolean feesCount = isInMonth(job.getStartDate(), month);
+
+        VatBreakdown materialSale = KdvHesaplayici.calculate(materialSaleLines(monthMaterials));
+        List<KdvHesaplayici.Line> saleLines = new ArrayList<>(materialSaleLines(monthMaterials));
+        if (feesCount) {
+            saleLines.addAll(feeLines(job));
+        }
+        VatBreakdown sale = KdvHesaplayici.calculate(saleLines);
+
+        BigDecimal materialPurchaseTotal = KdvHesaplayici.calculate(purchaseLines(monthMaterials)).excludingVat();
+        BigDecimal attendanceTotal = AttendanceMath.totalWage(monthAttendances);
+        BigDecimal cost = materialPurchaseTotal.add(attendanceTotal);
+
+        boolean isSite = job.getType() == JobType.SITE;
+        BigDecimal collectedTotal = sumPayments(payments);
+        boolean settled = !isSite && job.isPaymentReceived();
+        BigDecimal remaining = settled ? BigDecimal.ZERO
+                : saleBreakdown(job, materialItems).includingVat().subtract(collectedTotal);
+
+        return new JobSummary(
+                job.getId(),
+                job.getType(),
+                materialSale.excludingVat(),
+                materialSale.includingVat(),
+                scale(materialPurchaseTotal),
+                countMissingPurchasePrice(monthMaterials),
+                AttendanceMath.dayCount(monthAttendances),
+                attendanceTotal,
+                AttendanceMath.summarizeByEmployee(monthAttendances),
+                sale,
+                sale.excludingVat(),
+                sale.vatTotal(),
+                sale.includingVat(),
+                scale(cost),
+                scale(sale.excludingVat().subtract(cost)),
+                scale(collectedTotal),
+                scale(remaining),
+                null,
+                null,
+                isSite ? null : job.isPaymentReceived(),
+                countForeignCurrencyLines(monthMaterials));
+    }
+
+    /** Whether anything at all of this job falls in the month. */
+    public static boolean hasActivityIn(Job job, List<MaterialItem> materialItems, List<Attendance> attendances,
+            YearMonth month) {
+        return isInMonth(job.getStartDate(), month)
+                || !inMonth(materialItems, MaterialItem::getItemDate, month).isEmpty()
+                || !inMonth(attendances, Attendance::getAttendanceDate, month).isEmpty();
+    }
+
+    private static <T> List<T> inMonth(List<T> rows, Function<T, LocalDate> date, YearMonth month) {
+        return rows.stream().filter(row -> isInMonth(date.apply(row), month)).toList();
+    }
+
+    public static boolean isInMonth(LocalDate date, YearMonth month) {
+        return date != null && YearMonth.from(date).equals(month);
     }
 
     /** Everything the customer is charged: material lines plus service and labor fees. */

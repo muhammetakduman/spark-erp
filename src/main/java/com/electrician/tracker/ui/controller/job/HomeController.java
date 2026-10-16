@@ -18,6 +18,7 @@ import com.electrician.tracker.ui.util.navigation.JobNavigator;
 import com.electrician.tracker.ui.util.navigation.ViewPaths;
 import com.electrician.tracker.ui.util.task.TaskRunner;
 import com.electrician.tracker.ui.util.view.PendingJobsBadge;
+import com.electrician.tracker.ui.util.view.FigureBreakdown;
 import com.electrician.tracker.ui.util.view.StatBoxes;
 import javafx.beans.binding.Bindings;
 import javafx.fxml.FXML;
@@ -99,25 +100,56 @@ public class HomeController {
         boolean financials = accessControl.canViewFinancials();
         List<Node> cards = new ArrayList<>();
         cards.add(card("home.card.activeSites", String.valueOf(figures.activeSiteCount()), null,
-                jobNavigator::showSites));
+                jobNavigator::showSites, null));
         cards.add(card("home.card.monthlyRevenue", Bicimlendirici.money(figures.monthlyRevenue()),
-                DialogUtil.message("home.card.monthlyRevenueCaption"), financials ? this::showMonthlyReport : null));
+                DialogUtil.message("home.card.monthlyRevenueCaption"), financials ? this::showMonthlyReport : null,
+                financials ? revenueBreakdown(figures) : null));
         if (financials) {
             String profitCaption = figures.monthlyProfitEstimated()
                     ? DialogUtil.message("home.stat.profitEstimated") : null;
             cards.add(card("home.card.monthlyProfit", Bicimlendirici.money(figures.monthlyProfit()), profitCaption,
-                    this::showMonthlyReport));
+                    this::showMonthlyReport, profitBreakdown(figures)));
             cards.add(card("home.card.pendingSiteReceivable", Bicimlendirici.money(figures.pendingSiteReceivable()),
-                    null, jobNavigator::showSites));
+                    null, jobNavigator::showSites, receivableBreakdown("breakdown.siteReceivable.title",
+                            figures.pendingSiteReceivable())));
             cards.add(card("home.card.pendingServicePayment",
-                    Bicimlendirici.money(figures.pendingServicePayment()), null, jobNavigator::showServices));
+                    Bicimlendirici.money(figures.pendingServicePayment()), null, jobNavigator::showServices,
+                    receivableBreakdown("breakdown.serviceReceivable.title", figures.pendingServicePayment())));
         }
         return cards;
     }
 
+    /** What the month earned, and the one rule that decides which month a figure lands in. */
+    private static FigureBreakdown revenueBreakdown(DashboardFigures figures) {
+        return FigureBreakdown.of("breakdown.monthlyRevenue.title")
+                .result("breakdown.line.monthlyRevenue", figures.monthlyRevenue())
+                .note("breakdown.month.rule");
+    }
+
+    /** The month's profit as the subtraction it is, with both halves of the cost named. */
+    private static FigureBreakdown profitBreakdown(DashboardFigures figures) {
+        FigureBreakdown breakdown = FigureBreakdown.of("breakdown.monthlyProfit.title")
+                .first("breakdown.line.monthlyRevenue", figures.monthlyRevenue())
+                .minus("breakdown.line.monthlyMaterialCost", figures.monthlyMaterialCost())
+                .minus("breakdown.line.monthlyWages", figures.monthlyWageTotal())
+                .result("breakdown.line.profit", figures.monthlyProfit())
+                .note("breakdown.month.rule");
+        if (figures.monthlyProfitEstimated()) {
+            breakdown.note("breakdown.monthlyProfit.estimated");
+        }
+        return breakdown;
+    }
+
+    /** A running balance rather than a monthly flow, which is worth saying out loud. */
+    private static FigureBreakdown receivableBreakdown(String titleKey, java.math.BigDecimal total) {
+        return FigureBreakdown.of(titleKey)
+                .result("breakdown.line.owed", total)
+                .note("breakdown.receivable.note");
+    }
+
     /** A summary card; clicking it opens the related page when {@code onClick} is given. */
-    private VBox card(String titleKey, String value, String caption, Runnable onClick) {
-        VBox card = StatBoxes.box(DialogUtil.message(titleKey), value, caption);
+    private VBox card(String titleKey, String value, String caption, Runnable onClick, FigureBreakdown breakdown) {
+        VBox card = StatBoxes.box(DialogUtil.message(titleKey), value, caption, breakdown);
         card.getStyleClass().add("summary-card");
         if (onClick != null) {
             card.getStyleClass().add(CLICKABLE_STYLE);
