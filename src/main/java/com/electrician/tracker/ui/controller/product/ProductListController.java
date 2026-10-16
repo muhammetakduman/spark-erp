@@ -99,6 +99,8 @@ public class ProductListController {
     private FilteredList<ProductOverview> filteredProducts;
     /** Products used in the chosen group; {@code null} while no group is chosen. */
     private Set<Long> groupProductIds;
+    /** A product to bring into view once the next load finishes. */
+    private Long productToReveal;
 
     public ProductListController(ProductService productService, ProductCatalogService productCatalogService,
             AccessControl accessControl, ModalStageOpener modalStageOpener, TaskRunner taskRunner) {
@@ -190,6 +192,41 @@ public class ProductListController {
         products.setAll(catalog.products());
         showGroups(catalog);
         applyFilters();
+        revealPendingProduct();
+    }
+
+    /**
+     * Brings the product that was just saved into view. Otherwise a filter or
+     * a chosen material group hides it and the save looks as if it failed: a
+     * brand-new product has been bought nowhere, so it belongs to no group
+     * and no supplier. When that is what is hiding it the filters are cleared,
+     * because the list the user is looking at should contain what they just
+     * added.
+     */
+    private void revealPendingProduct() {
+        Long id = productToReveal;
+        productToReveal = null;
+        if (id == null) {
+            return;
+        }
+        ProductOverview saved = products.stream()
+                .filter(overview -> id.equals(overview.product().getId()))
+                .findFirst()
+                .orElse(null);
+        if (saved == null) {
+            return;
+        }
+        if (!filteredProducts.contains(saved)) {
+            clearFilters();
+        }
+        productTable.getSelectionModel().select(saved);
+        productTable.scrollTo(saved);
+    }
+
+    /** Remembers a saved product so {@link #revealPendingProduct()} can find it after the reload. */
+    private void refreshRevealing(Product product) {
+        productToReveal = product == null ? null : product.getId();
+        refresh();
     }
 
     /** "Tüm gruplar", the groups A–Z, "Kategorisiz" last when some lines have no group; the choice is kept. */
@@ -279,11 +316,16 @@ public class ProductListController {
 
     @FXML
     private void onClearFilters() {
+        clearFilters();
+    }
+
+    private void clearFilters() {
         searchField.clear();
         FilterChoices.reset(categoryFilter);
         FilterChoices.reset(brandFilter);
         FilterChoices.reset(supplierFilter);
         groupList.getSelectionModel().select(allGroupsLabel());
+        groupProductIds = null;
         applyFilters();
     }
 
@@ -292,7 +334,7 @@ public class ProductListController {
         ProductFormController controller = modalStageOpener.openAndWait(ViewPaths.PRODUCT_FORM, "product.dialog.new",
                 productTable.getScene().getWindow());
         if (controller.isSaved()) {
-            refresh();
+            refreshRevealing(controller.getSavedProduct());
         }
     }
 
@@ -305,7 +347,7 @@ public class ProductListController {
         ProductFormController controller = modalStageOpener.openAndWait(ViewPaths.PRODUCT_FORM, "product.dialog.edit",
                 productTable.getScene().getWindow(), c -> c.editExisting(selected));
         if (controller.isSaved()) {
-            refresh();
+            refreshRevealing(controller.getSavedProduct());
         }
     }
 

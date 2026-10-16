@@ -62,6 +62,8 @@ public class ProductFormController {
     private SuggestionPicker supplierPicker;
     private Long editingId;
     private boolean saved;
+    /** The product as it was stored, so the list can bring it into view. */
+    private Product savedProduct;
 
     public ProductFormController(ProductService productService, MaterialService materialService,
             AccessControl accessControl) {
@@ -110,6 +112,11 @@ public class ProductFormController {
         return saved;
     }
 
+    /** The saved product, or {@code null} while nothing has been saved. */
+    public Product getSavedProduct() {
+        return savedProduct;
+    }
+
     @FXML
     private void onSave(ActionEvent event) {
         Product product = new Product(nameField.getText(), unitComboBox.getValue(), brandPicker.typedText(),
@@ -118,11 +125,9 @@ public class ProductFormController {
             product.setActive(activeCheckBox.isSelected());
             product.setSupplierName(supplierPicker.typedText());
             product.setPurchasePrice(purchasePriceField.getValue());
-            if (editingId == null) {
-                productService.create(product);
-            } else {
-                productService.update(editingId, product);
-            }
+            savedProduct = editingId == null
+                    ? productService.create(product)
+                    : productService.update(editingId, product);
             saved = true;
             closeStage(event);
         } catch (RuntimeException ex) {
