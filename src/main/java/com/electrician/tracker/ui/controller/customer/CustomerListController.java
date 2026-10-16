@@ -1,6 +1,10 @@
 package com.electrician.tracker.ui.controller.customer;
 
+import java.io.File;
 import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -8,6 +12,7 @@ import java.util.Map;
 
 import com.electrician.tracker.domain.customer.Customer;
 import com.electrician.tracker.dto.messaging.MessageTarget;
+import com.electrician.tracker.service.customer.CustomerExportService;
 import com.electrician.tracker.service.customer.CustomerService;
 import com.electrician.tracker.service.exception.ReferencedEntityException;
 import com.electrician.tracker.service.job.JobSummaryService;
@@ -30,6 +35,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.stage.FileChooser;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
@@ -39,8 +45,11 @@ public class CustomerListController {
 
     private static final String FORM_FXML = "/fxml/customer_form.fxml";
     private static final String MESSAGE_FXML = "/fxml/message_dialog.fxml";
+    /** Dots would read as a file extension, so the suggested name carries a dashed date. */
+    private static final DateTimeFormatter FILE_NAME_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private final CustomerService customerService;
+    private final CustomerExportService customerExportService;
     private final JobSummaryService jobSummaryService;
     private final CompanyService companyService;
     private final ModalStageOpener modalStageOpener;
@@ -74,10 +83,11 @@ public class CustomerListController {
     private List<Customer> allCustomers = List.of();
     private BulkSelection<Customer> selection;
 
-    public CustomerListController(CustomerService customerService, JobSummaryService jobSummaryService,
-            CompanyService companyService, ModalStageOpener modalStageOpener, TaskRunner taskRunner,
-            AccessControl accessControl) {
+    public CustomerListController(CustomerService customerService, CustomerExportService customerExportService,
+            JobSummaryService jobSummaryService, CompanyService companyService, ModalStageOpener modalStageOpener,
+            TaskRunner taskRunner, AccessControl accessControl) {
         this.customerService = customerService;
+        this.customerExportService = customerExportService;
         this.jobSummaryService = jobSummaryService;
         this.companyService = companyService;
         this.modalStageOpener = modalStageOpener;
@@ -151,6 +161,53 @@ public class CustomerListController {
                 ? customers.stream().filter(this::owesMoney).toList()
                 : customers;
         table.setItems(TableSorting.sorted(shown, TableSorting.customers()));
+    }
+
+    // ---- Export ---------------------------------------------------------------
+
+    @FXML
+    private void onExportExcel() {
+        export("customer.export.excelTitle", "Excel (*.xlsx)", "*.xlsx", ".xlsx",
+                customerExportService::exportExcel);
+    }
+
+    @FXML
+    private void onExportPdf() {
+        export("customer.export.pdfTitle", "PDF (*.pdf)", "*.pdf", ".pdf", customerExportService::exportPdf);
+    }
+
+    /** One of the two export calls; the flag records whether the list was filtered. */
+    private interface ExportWriter {
+        void write(List<Customer> shown, boolean debtorsOnly, Path outputFile);
+    }
+
+    /**
+     * Writes out what the table is showing, in its sort order and with the
+     * debtors filter still applied: the file should be the list the user is
+     * looking at. Nothing is written when the list is empty, so an empty file
+     * never passes for a backup.
+     */
+    private void export(String titleKey, String filterName, String pattern, String extension,
+            ExportWriter writer) {
+        List<Customer> shown = List.copyOf(table.getItems());
+        boolean debtorsOnly = debtorsOnlyCheckBox.isSelected();
+        if (shown.isEmpty()) {
+            DialogUtil.showErrorMessage("customer.export.empty");
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(DialogUtil.message(titleKey));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(filterName, pattern));
+        chooser.setInitialFileName(DialogUtil.message("customer.export.fileName",
+                LocalDate.now().format(FILE_NAME_DATE)) + extension);
+        File selected = chooser.showSaveDialog(table.getScene().getWindow());
+        if (selected == null) {
+            return;
+        }
+        taskRunner.run(() -> {
+            writer.write(shown, debtorsOnly, selected.toPath());
+            return selected;
+        }, file -> DialogUtil.showInfo("customer.export.success"), loadingIndicator, table);
     }
 
     private boolean owesMoney(Customer customer) {

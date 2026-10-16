@@ -21,6 +21,8 @@
             <Button text="%action.edit" onAction="#onEdit" styleClass="action-edit"/>
             <Button text="%action.delete" onAction="#onDelete" styleClass="danger-button,action-delete"/>
             <Button fx:id="messageButton" text="%message.action.open" onAction="#onMessage"/>
+            <Button text="%customer.export.excel" onAction="#onExportExcel" styleClass="action-excel"/>
+            <Button text="%customer.export.pdf" onAction="#onExportPdf" styleClass="action-pdf"/>
             <CheckBox fx:id="debtorsOnlyCheckBox" text="%customer.filter.debtorsOnly"/>
             <ProgressIndicator fx:id="loadingIndicator" visible="false" maxHeight="20" maxWidth="20"/>
         </HBox>
