@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.function.Function;
 
 import com.electrician.tracker.domain.employee.Attendance;
+import com.electrician.tracker.domain.employee.EmployeeAdvance;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.domain.job.JobType;
 import com.electrician.tracker.domain.job.Payment;
@@ -34,13 +35,25 @@ public class JobSummaryCalculator {
 
     public JobSummary calculate(Job job, List<MaterialItem> materialItems, List<Attendance> attendances,
             List<Payment> payments) {
+        return calculate(job, materialItems, attendances, payments, List.of());
+    }
+
+    /**
+     * {@code advances} change no total: what the labour costs is what the
+     * attendance sheet says was earned, and an advance is part of that sum
+     * paid early. They are carried into the per-employee rows so the screen
+     * can say how much of each man's wage is still owed.
+     */
+    public JobSummary calculate(Job job, List<MaterialItem> materialItems, List<Attendance> attendances,
+            List<Payment> payments, List<EmployeeAdvance> advances) {
         VatBreakdown materialSale = KdvHesaplayici.calculate(materialSaleLines(materialItems));
         VatBreakdown sale = saleBreakdown(job, materialItems);
         BigDecimal materialPurchaseTotal = KdvHesaplayici.calculate(purchaseLines(materialItems)).excludingVat();
         int materialPurchaseMissingCount = countMissingPurchasePrice(materialItems);
         BigDecimal attendanceDayCount = AttendanceMath.dayCount(attendances);
         BigDecimal attendanceTotal = AttendanceMath.totalWage(attendances);
-        List<EmployeeWageSummary> employeeWageSummaries = AttendanceMath.summarizeByEmployee(attendances);
+        List<EmployeeWageSummary> employeeWageSummaries =
+                AttendanceMath.summarizeByEmployee(attendances, advances);
 
         // Wages are a real cost of the job: a site that paid three people for a
         // week has spent that money as surely as it spent the money on cable.

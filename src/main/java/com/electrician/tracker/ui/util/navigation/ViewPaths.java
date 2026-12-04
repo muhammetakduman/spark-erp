@@ -31,6 +31,7 @@ public final class ViewPaths {
     public static final String MATERIAL_DIALOG = "/fxml/material_dialog.fxml";
     public static final String ATTENDANCE_DIALOG = "/fxml/attendance_entry.fxml";
     public static final String PAYMENT_DIALOG = "/fxml/payment_dialog.fxml";
+    public static final String ADVANCE_DIALOG = "/fxml/advance_dialog.fxml";
     public static final String CUSTOMER_FORM = "/fxml/customer_form.fxml";
     public static final String EMPLOYEE_FORM = "/fxml/employee_form.fxml";
     public static final String PRODUCT_FORM = "/fxml/product_form.fxml";
@@ -51,6 +52,7 @@ public final class ViewPaths {
             Map.entry(MATERIAL_DIALOG, AppIcon.PRODUCTS),
             Map.entry(ATTENDANCE_DIALOG, AppIcon.ATTENDANCE),
             Map.entry(PAYMENT_DIALOG, AppIcon.PAYMENT),
+            Map.entry(ADVANCE_DIALOG, AppIcon.PAYMENT),
             Map.entry(CUSTOMER_FORM, AppIcon.CUSTOMERS),
             Map.entry(EMPLOYEE_FORM, AppIcon.EMPLOYEES),
             Map.entry(PRODUCT_FORM, AppIcon.PRODUCTS),

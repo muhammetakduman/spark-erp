@@ -13,6 +13,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import com.electrician.tracker.domain.employee.Attendance;
+import com.electrician.tracker.domain.employee.EmployeeAdvance;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.domain.job.JobType;
 import com.electrician.tracker.domain.job.Payment;
@@ -24,6 +25,7 @@ import com.electrician.tracker.dto.job.JobDetail;
 import com.electrician.tracker.dto.job.JobSummary;
 import com.electrician.tracker.dto.job.RecentActivity;
 import com.electrician.tracker.repository.employee.AttendanceRepository;
+import com.electrician.tracker.repository.employee.EmployeeAdvanceRepository;
 import com.electrician.tracker.repository.job.JobRepository;
 import com.electrician.tracker.repository.job.PaymentRepository;
 import com.electrician.tracker.repository.material.MaterialItemRepository;
@@ -48,6 +50,7 @@ public class JobSummaryService {
     private final JobRepository jobRepository;
     private final MaterialItemRepository materialItemRepository;
     private final AttendanceRepository attendanceRepository;
+    private final EmployeeAdvanceRepository employeeAdvanceRepository;
     private final PaymentRepository paymentRepository;
     private final FinancialDataMasker masker;
     private final AccessControl accessControl;
@@ -55,11 +58,13 @@ public class JobSummaryService {
     private final DashboardCalculator dashboardCalculator = new DashboardCalculator();
 
     public JobSummaryService(JobRepository jobRepository, MaterialItemRepository materialItemRepository,
-            AttendanceRepository attendanceRepository, PaymentRepository paymentRepository,
+            AttendanceRepository attendanceRepository, EmployeeAdvanceRepository employeeAdvanceRepository,
+            PaymentRepository paymentRepository,
             FinancialDataMasker masker, AccessControl accessControl) {
         this.jobRepository = jobRepository;
         this.materialItemRepository = materialItemRepository;
         this.attendanceRepository = attendanceRepository;
+        this.employeeAdvanceRepository = employeeAdvanceRepository;
         this.paymentRepository = paymentRepository;
         this.masker = masker;
         this.accessControl = accessControl;
@@ -75,7 +80,8 @@ public class JobSummaryService {
                 job,
                 materialItemRepository.findByJobIdOrderByItemDateAsc(jobId),
                 attendanceRepository.findByJobIdOrderByAttendanceDateAsc(jobId),
-                paymentRepository.findByJobIdOrderByPaymentDateAsc(jobId)));
+                paymentRepository.findByJobIdOrderByPaymentDateAsc(jobId),
+                employeeAdvanceRepository.findByJobIdOrderByAdvanceDateAsc(jobId)));
     }
 
     /**
@@ -126,9 +132,11 @@ public class JobSummaryService {
         accessControl.requireAccess(job.getType());
         List<MaterialItem> materials = materialItemRepository.findByJobIdOrderByItemDateAsc(jobId);
         List<Attendance> attendances = attendanceRepository.findByJobIdOrderByAttendanceDateAsc(jobId);
+        List<EmployeeAdvance> advances = employeeAdvanceRepository.findByJobIdOrderByAdvanceDateAsc(jobId);
         List<Payment> payments = paymentRepository.findByJobIdOrderByPaymentDateAsc(jobId);
-        return masker.mask(new JobDetail(job, calculator.calculate(job, materials, attendances, payments), materials,
-                attendances, payments));
+        return masker.mask(new JobDetail(job,
+                calculator.calculate(job, materials, attendances, payments, advances),
+                materials, attendances, advances, payments));
     }
 
     /**
@@ -177,6 +185,8 @@ public class JobSummaryService {
                 item -> item.getJob().getId(), jobIds);
         Map<Long, List<Attendance>> attendancesByJob = groupByJobId(attendanceRepository.findAll(),
                 attendance -> attendance.getJob().getId(), jobIds);
+        Map<Long, List<EmployeeAdvance>> advancesByJob = groupByJobId(employeeAdvanceRepository.findAll(),
+                advance -> advance.getJob().getId(), jobIds);
         Map<Long, List<Payment>> paymentsByJob = groupByJobId(paymentRepository.findAll(),
                 payment -> payment.getJob().getId(), jobIds);
 
@@ -186,9 +196,10 @@ public class JobSummaryService {
                         job,
                         materialsByJob.getOrDefault(job.getId(), List.of()),
                         attendancesByJob.getOrDefault(job.getId(), List.of()),
-                        paymentsByJob.getOrDefault(job.getId(), List.of()))));
+                        paymentsByJob.getOrDefault(job.getId(), List.of()),
+                        advancesByJob.getOrDefault(job.getId(), List.of()))));
 
-        return new JobBoard(jobs, summaries, materialsByJob, attendancesByJob, paymentsByJob);
+        return new JobBoard(jobs, summaries, materialsByJob, attendancesByJob, advancesByJob, paymentsByJob);
     }
 
     private <T> Map<Long, List<T>> groupByJobId(List<T> items, Function<T, Long> jobIdExtractor, Set<Long> jobIds) {

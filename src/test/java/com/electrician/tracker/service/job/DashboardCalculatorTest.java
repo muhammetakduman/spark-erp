@@ -70,7 +70,7 @@ class DashboardCalculatorTest {
                 3L, summaryCalculator.calculate(unpaidService, List.of(), List.of(), List.of()));
         board = new JobBoard(List.of(activeSite, completedSite, unpaidService), summaries,
                 Map.of(1L, activeMaterials, 2L, completedMaterials), Map.of(1L, activeAttendance),
-                Map.of(2L, completedPayments));
+                Map.of(), Map.of(2L, completedPayments));
     }
 
     @Test
