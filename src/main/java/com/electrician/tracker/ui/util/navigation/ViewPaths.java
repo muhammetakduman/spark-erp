@@ -10,6 +10,7 @@ public final class ViewPaths {
     public static final String MAIN = "/fxml/main.fxml";
     public static final String HOME = "/fxml/home_screen.fxml";
     public static final String SITES = "/fxml/site_list.fxml";
+    public static final String SITE_DETAIL = "/fxml/site_detail.fxml";
     public static final String SERVICES = "/fxml/service_list.fxml";
     public static final String DAILY_PLAN = "/fxml/daily_plan.fxml";
     public static final String QUOTES = "/fxml/quote_list.fxml";
@@ -47,6 +48,7 @@ public final class ViewPaths {
             Map.entry(LICENSE_DIALOG, AppIcon.APP),
             Map.entry(USER_FORM, AppIcon.USER),
             Map.entry(PASSWORD_DIALOG, AppIcon.PASSWORD),
+            Map.entry(SITE_DETAIL, AppIcon.SITES),
             Map.entry(JOB_FORM, AppIcon.SITES),
             Map.entry(SERVICE_FORM, AppIcon.SERVICES),
             Map.entry(MATERIAL_DIALOG, AppIcon.PRODUCTS),

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ScreenAccess {
 
-    private static final Set<String> ADMIN_ONLY = Set.of(ViewPaths.HOME, ViewPaths.SITES, ViewPaths.MONTHLY_REPORT,
+    private static final Set<String> ADMIN_ONLY = Set.of(ViewPaths.HOME, ViewPaths.SITES, ViewPaths.SITE_DETAIL, ViewPaths.MONTHLY_REPORT,
             ViewPaths.USERS);
 
     private final AccessControl accessControl;

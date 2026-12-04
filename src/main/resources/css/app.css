@@ -1939,3 +1939,96 @@
 .placeholder-chip:hover {
     -fx-background-color: -color-highlight;
 }
+
+/* ---- Sites: the list of cards and the screen one site opens on ----------- */
+/* Sized for a fingertip: a card is a finger tall, the buttons on the detail
+   screen are 44px, and nothing needs a mouse to be hit accurately. */
+
+.site-card {
+    -fx-background-color: -color-surface;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 14 16 14 14;
+    -fx-min-height: 64;
+}
+
+.site-card:hover {
+    -fx-border-color: -color-secondary;
+    -fx-background-color: -color-highlight;
+}
+
+.card-figures {
+    -fx-padding: 2 0 0 0;
+}
+
+.card-figure-label {
+    -fx-text-fill: -color-muted;
+    -fx-font-size: 11.5px;
+}
+
+.card-figure-value {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 13.5px;
+    -fx-font-weight: bold;
+}
+
+.card-figure-ok {
+    -fx-text-fill: -color-success;
+}
+
+.card-figure-due {
+    -fx-text-fill: -color-error;
+}
+
+/* The header of a site's own screen; it stays put while the detail scrolls. */
+.detail-header {
+    -fx-background-color: -color-surface;
+    -fx-border-color: transparent transparent -color-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.detail-title {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+}
+
+.detail-scroll {
+    -fx-background-color: transparent;
+}
+
+.detail-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.back-button {
+    -fx-min-height: 40;
+    -fx-min-width: 40;
+    -fx-padding: 8 14 8 12;
+    -fx-cursor: hand;
+}
+
+/* Actions on a site: full-size targets that wrap rather than shrink. */
+.touch-actions .button,
+.touch-actions .menu-button {
+    -fx-min-height: 44;
+    -fx-padding: 10 16 10 16;
+    -fx-font-size: 13.5px;
+}
+
+.detail-tabs > .tab-header-area > .headers-region > .tab {
+    -fx-padding: 9 18 9 18;
+}
+
+.detail-tabs > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
+    -fx-font-size: 13.5px;
+}
+
+/* Sum under a table, e.g. "Toplam avans: 1.500,00 ₺". */
+.table-total {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 0 0 2;
+}

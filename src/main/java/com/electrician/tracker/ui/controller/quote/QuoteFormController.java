@@ -741,7 +741,7 @@ public class QuoteFormController {
     }
 
     private static String vatLabel(Integer rate) {
-        return rate == null || rate == NO_VAT ? DialogUtil.message("vat.option.none")
+        return rate == null || rate == NO_VAT ? DialogUtil.message("vat.mode.none")
                 : DialogUtil.message("quote.vat.rate", String.valueOf(rate));
     }
 

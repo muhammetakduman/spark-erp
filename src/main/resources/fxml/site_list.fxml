@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import javafx.geometry.Insets?>
-<?import javafx.scene.control.Accordion?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Label?>
@@ -21,7 +20,7 @@
         <padding>
             <Insets top="20" right="20" bottom="20" left="20"/>
         </padding>
-        <HBox spacing="10" styleClass="toolbar">
+        <HBox spacing="10" styleClass="toolbar" alignment="CENTER_LEFT">
             <Label text="%home.section.sites" styleClass="section-title"/>
             <ProgressIndicator fx:id="loadingIndicator" visible="false" maxHeight="20" maxWidth="20"/>
             <Region HBox.hgrow="ALWAYS"/>
@@ -32,6 +31,6 @@
             <CheckBox fx:id="activeOnlyCheckBox" text="%home.filter.activeOnly" selected="true"/>
         </FlowPane>
         <StackPane fx:id="emptyHolder" styleClass="empty-holder" visible="false" managed="false"/>
-        <Accordion fx:id="siteAccordion"/>
+        <VBox fx:id="siteCards" spacing="10"/>
     </VBox>
 </ScrollPane>
