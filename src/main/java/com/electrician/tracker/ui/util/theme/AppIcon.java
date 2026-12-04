@@ -59,6 +59,10 @@ public enum AppIcon {
     LOG_OUT(FontAwesomeSolid.SIGN_OUT_ALT, null),
     BACKUP(FontAwesomeSolid.DATABASE, null),
     RESTORE(FontAwesomeSolid.UNDO, null),
+    /** The typed figure is the price: nothing was added to it. */
+    PRICE_AS_TYPED(FontAwesomeSolid.CHECK_CIRCLE, null),
+    /** VAT was put on top, so the figure on screen is larger than the one typed. */
+    PRICE_INCREASED(FontAwesomeSolid.PLUS_CIRCLE, "icon-warning"),
     WARNING(FontAwesomeSolid.EXCLAMATION_TRIANGLE, "icon-warning"),
     INFO(FontAwesomeSolid.INFO_CIRCLE, null),
     PENDING(FontAwesomeSolid.INBOX, null),

@@ -7,10 +7,14 @@ import com.electrician.tracker.service.material.MaterialPriceCalculator;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
 import com.electrician.tracker.ui.util.format.Bicimlendirici;
 import com.electrician.tracker.ui.util.format.VatLabels;
+import com.electrician.tracker.ui.util.theme.AppIcon;
+import com.electrician.tracker.ui.util.theme.IconSize;
+import com.electrician.tracker.ui.util.theme.Icons;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 
 /**
@@ -31,8 +35,36 @@ public final class MaterialColumns {
         return column;
     }
 
+    /**
+     * The rate, and an icon saying what it did to the price: a tick where the
+     * figure is the one that was typed, a plus where VAT was put on top of it
+     * and the customer is charged more than the line's own price.
+     */
     public static void bindVat(TableColumn<MaterialItem, String> column) {
         TableSorting.text(column, item -> VatLabels.describe(item.getVatRate(), item.getVatIncluded()));
+        column.setCellFactory(ignored -> new VatCell());
+    }
+
+    private static final class VatCell extends TableCell<MaterialItem, String> {
+        @Override
+        protected void updateItem(String text, boolean empty) {
+            super.updateItem(text, empty);
+            MaterialItem item = empty || getTableRow() == null ? null : getTableRow().getItem();
+            if (empty || item == null) {
+                setText(null);
+                setGraphic(null);
+                return;
+            }
+            setText(text);
+            if (item.getVatRate() == null) {
+                setGraphic(null);
+                return;
+            }
+            boolean addedOnTop = !Boolean.TRUE.equals(item.getVatIncluded());
+            setGraphic(Icons.of(addedOnTop ? AppIcon.PRICE_INCREASED : AppIcon.PRICE_AS_TYPED, IconSize.BADGE));
+            setTooltip(new Tooltip(DialogUtil.message(addedOnTop
+                    ? "vat.cell.addedOnTop" : "vat.cell.alreadyInside")));
+        }
     }
 
     public static TableColumn<MaterialItem, MaterialItem> totalColumn() {

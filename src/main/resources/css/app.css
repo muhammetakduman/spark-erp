@@ -498,6 +498,42 @@
 .vat-hint {
     -fx-text-fill: -color-muted;
     -fx-font-size: 12px;
+    -fx-graphic-text-gap: 5;
+}
+
+/* The one state where the charge is larger than the figure typed. */
+.vat-hint-added {
+    -fx-text-fill: -color-warning-text;
+}
+
+/* Segmented buttons: big enough for a fingertip, since sites get checked on a tablet. */
+.vat-mode {
+    -fx-background-color: -color-background;
+    -fx-text-fill: -color-text;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 7 13 7 13;
+    -fx-font-size: 12.5px;
+    -fx-cursor: hand;
+}
+
+.vat-mode:hover {
+    -fx-border-color: -color-secondary;
+}
+
+.vat-mode:selected {
+    -fx-background-color: -color-secondary;
+    -fx-text-fill: white;
+    -fx-border-color: -color-secondary;
+}
+
+/* Adding VAT grows the price, so the pill that says so is not quiet about it. */
+.vat-mode-added:selected {
+    -fx-background-color: -color-warning-bg;
+    -fx-text-fill: -color-warning-text;
+    -fx-border-color: -color-warning-text;
+    -fx-font-weight: bold;
 }
 
 .vat-note {

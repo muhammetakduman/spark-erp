@@ -29,6 +29,9 @@
     -color-success-soft: #E3F2E4;
     -color-error-soft: #FBE9E9;
     -color-accent-soft: #FDF1CC;
+    /* A figure that was made larger than what the user typed. */
+    -color-warning-text: #BF8700;
+    -color-warning-bg: #FDF1CC;
     -color-shadow: rgba(31, 58, 95, 0.25);
     -color-scrim: rgba(0, 0, 0, 0.35);
 

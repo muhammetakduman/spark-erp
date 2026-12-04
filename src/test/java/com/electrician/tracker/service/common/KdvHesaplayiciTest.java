@@ -89,4 +89,54 @@ class KdvHesaplayiciTest {
     private static Line line(String amount, Integer rate, Boolean included) {
         return new Line(new BigDecimal(amount), rate, included);
     }
+
+    // ---- The three ways a price can be marked ---------------------------------
+    // The VAT selector offers "KDV yok", "KDV dahil" and "+ KDV ekle". Two of
+    // them must leave the typed figure exactly as it is; only the third may
+    // grow it, which is why it is the one that has to be pressed on purpose.
+
+    @Test
+    void withoutAVatRateThePriceStandsExactlyAsTyped() {
+        VatBreakdown breakdown = KdvHesaplayici.calculate(
+                List.of(new KdvHesaplayici.Line(new BigDecimal("1200"), null, null)));
+
+        assertThat(breakdown.includingVat()).isEqualByComparingTo("1200.00");
+        assertThat(breakdown.excludingVat()).isEqualByComparingTo("1200.00");
+        assertThat(breakdown.vatTotal()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void aVatInclusivePriceIsNotGrownByTheVatInsideIt() {
+        VatBreakdown breakdown = KdvHesaplayici.calculate(
+                List.of(new KdvHesaplayici.Line(new BigDecimal("1200"), 20, true)));
+
+        // What the customer is charged is the figure that was typed.
+        assertThat(breakdown.includingVat()).isEqualByComparingTo("1200.00");
+        // The VAT is found inside it, not added to it.
+        assertThat(breakdown.excludingVat()).isEqualByComparingTo("1000.00");
+        assertThat(breakdown.vatTotal()).isEqualByComparingTo("200.00");
+    }
+
+    @Test
+    void onlyAddingVatOnTopMakesTheChargeLargerThanTheTypedPrice() {
+        VatBreakdown breakdown = KdvHesaplayici.calculate(
+                List.of(new KdvHesaplayici.Line(new BigDecimal("1000"), 20, false)));
+
+        assertThat(breakdown.excludingVat()).isEqualByComparingTo("1000.00");
+        assertThat(breakdown.includingVat()).isEqualByComparingTo("1200.00");
+    }
+
+    @Test
+    void theSameFigureMarkedIncludedAndAddedDifferByTheVat() {
+        BigDecimal typed = new BigDecimal("1000");
+        VatBreakdown included = KdvHesaplayici.calculate(
+                List.of(new KdvHesaplayici.Line(typed, 20, true)));
+        VatBreakdown added = KdvHesaplayici.calculate(
+                List.of(new KdvHesaplayici.Line(typed, 20, false)));
+
+        // Picking the wrong one of the two costs the customer a fifth of the
+        // price, which is why the screen never chooses "added" on its own.
+        assertThat(included.includingVat()).isEqualByComparingTo(typed);
+        assertThat(added.includingVat()).isEqualByComparingTo("1200.00");
+    }
 }
