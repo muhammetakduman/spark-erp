@@ -63,22 +63,28 @@ public record JobSummary(
         return materialPurchasePriceMissingCount > 0;
     }
 
+    /**
+     * What a site taken on for an agreed figure earned: that figure less what
+     * was spent on material and on wages. For such a site this is the profit —
+     * the money was fixed the day the job was taken on, so what is left when
+     * the spending stops is what the job made. It is the same number as
+     * {@link #initialBalanceRemaining()}, under the name the screen uses for
+     * it; {@code null} for a job with no agreed figure, where profit is
+     * {@link #profit()} instead.
+     */
+    public BigDecimal agreedFigureProfit() {
+        return initialBalanceRemaining;
+    }
+
+    /** Material and wages together: what the agreed figure has been spent on. */
+    public BigDecimal agreedFigureSpend() {
+        return materialPurchaseTotal.add(attendanceTotal);
+    }
+
     /** Of the agreed figure, the share already spent; 0 when nothing has been. */
     public BigDecimal initialBalanceSpent() {
         return initialBalance == null || initialBalanceRemaining == null ? null
                 : initialBalance.subtract(initialBalanceRemaining);
-    }
-
-    /**
-     * What is left of the agreed figure once the materials are counted at the
-     * price the customer is charged for them, not what they cost to buy. It
-     * answers a different question from {@link #initialBalanceRemaining()}:
-     * not "how much of my money is left" but "how much of the figure I quoted
-     * have the materials not covered yet". VAT is left out, as everywhere the
-     * two are compared.
-     */
-    public BigDecimal initialBalanceAfterMaterialSale() {
-        return initialBalance == null ? null : initialBalance.subtract(materialSaleTotalExcludingVat);
     }
 
     /** A site whose agreed figure was entered; only then is a balance shown. */

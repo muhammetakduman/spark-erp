@@ -115,18 +115,82 @@ public final class StatBoxes {
         return row;
     }
 
+    /**
+     * A site taken on for an agreed figure shows that figure and the two
+     * things it is spent on, then what is left — which for such a site is the
+     * profit, because the money was fixed the day the job was taken on. The
+     * four read left to right as the subtraction they are.
+     *
+     * <p>Anything else — a service, or a site with no agreed figure — has no
+     * such figure to subtract from, so its profit is still sale less cost and
+     * it keeps the four figures that suit it.
+     */
     private static List<VBox> jobBoxes(JobSummary summary) {
-        VBox total = totalBox(summary);
         if (!summary.hasFinancials()) {
-            return List.of(total);
+            return List.of(totalBox(summary));
+        }
+        if (summary.hasInitialBalance()) {
+            return List.of(agreedFigureBox(summary), materialCostBox(summary), labourBox(summary),
+                    agreedFigureProfitBox(summary));
         }
         VBox collected = compactBox(DialogUtil.message("home.stat.collected"),
                 Bicimlendirici.money(summary.collectedTotal()), null);
-        if (!summary.hasInitialBalance()) {
-            return List.of(total, collected, profitBox(summary), remainingBox(summary));
+        return List.of(totalBox(summary), collected, profitBox(summary), remainingBox(summary));
+    }
+
+    /** What the site was taken on for: the figure everything else comes out of. */
+    private static VBox agreedFigureBox(JobSummary summary) {
+        FigureBreakdown breakdown = FigureBreakdown.of("breakdown.agreedFigure.title")
+                .result("breakdown.line.initialBalance", summary.initialBalance())
+                .note("breakdown.agreedFigure.note");
+        return compactBox(DialogUtil.message("home.stat.agreedFigure"),
+                Bicimlendirici.money(summary.initialBalance()), breakdown);
+    }
+
+    /** What the material cost to buy — not what it is sold on at. */
+    private static VBox materialCostBox(JobSummary summary) {
+        FigureBreakdown breakdown = FigureBreakdown.of("breakdown.materialCost.title")
+                .result("breakdown.line.materialPurchase", summary.materialPurchaseTotal())
+                .note("breakdown.materialCost.note");
+        if (summary.isProfitEstimated()) {
+            breakdown.note("home.stat.missingPurchasePrice",
+                    String.valueOf(summary.materialPurchasePriceMissingCount()));
         }
-        return List.of(total, initialBalanceBox(summary), balanceAfterMaterialSaleBox(summary), collected,
-                profitBox(summary), remainingBox(summary));
+        return compactBox(DialogUtil.message("home.stat.materialCost"),
+                Bicimlendirici.money(summary.materialPurchaseTotal()), breakdown);
+    }
+
+    /** The wages the crew earned on this site, from the attendance sheet. */
+    private static VBox labourBox(JobSummary summary) {
+        FigureBreakdown breakdown = FigureBreakdown.of("breakdown.labour.title")
+                .result("breakdown.line.wages", summary.attendanceTotal(),
+                        Bicimlendirici.quantity(summary.attendanceDayCount()))
+                .note("breakdown.labour.note");
+        return compactBox(DialogUtil.message("home.stat.labour"),
+                Bicimlendirici.money(summary.attendanceTotal()), breakdown);
+    }
+
+    /**
+     * The agreed figure less what it was spent on. The same number the screen
+     * used to call the site's balance; it is the profit, so it says so.
+     */
+    private static VBox agreedFigureProfitBox(JobSummary summary) {
+        FigureBreakdown breakdown = FigureBreakdown.of("breakdown.agreedFigureProfit.title")
+                .first("breakdown.line.initialBalance", summary.initialBalance())
+                .minus("breakdown.line.materialPurchase", summary.materialPurchaseTotal())
+                .minus("breakdown.line.wages", summary.attendanceTotal(),
+                        Bicimlendirici.quantity(summary.attendanceDayCount()))
+                .result("breakdown.line.profit", summary.agreedFigureProfit())
+                .note("breakdown.agreedFigureProfit.note");
+        if (summary.isProfitEstimated()) {
+            breakdown.note("home.stat.missingPurchasePrice",
+                    String.valueOf(summary.materialPurchasePriceMissingCount()));
+        }
+        VBox box = compactBox(DialogUtil.message("home.stat.profit.plain"),
+                Bicimlendirici.money(summary.agreedFigureProfit()), breakdown);
+        // Spending past the agreed figure means the job is losing money.
+        box.getStyleClass().add(summary.isInitialBalanceOverrun() ? "stat-box-due" : "stat-box-ok");
+        return box;
     }
 
     /** How many boxes fit across {@code width}, never more than there are. */
@@ -186,43 +250,6 @@ public final class StatBoxes {
                 breakdown);
         box.getStyleClass().add(summary.isFullyPaid() ? "stat-box-ok" : "stat-box-due");
         return box;
-    }
-
-    /** The money still in hand out of what the site was taken on for. */
-    private static VBox initialBalanceBox(JobSummary summary) {
-        FigureBreakdown breakdown = FigureBreakdown.of("breakdown.initialBalance.title")
-                .first("breakdown.line.initialBalance", summary.initialBalance())
-                .minus("breakdown.line.materialPurchase", summary.materialPurchaseTotal())
-                .minus("breakdown.line.wages", summary.attendanceTotal(),
-                        Bicimlendirici.quantity(summary.attendanceDayCount()))
-                .result("breakdown.line.inHand", summary.initialBalanceRemaining())
-                .note("breakdown.initialBalance.note");
-        if (summary.isProfitEstimated()) {
-            breakdown.note("home.stat.missingPurchasePrice",
-                    String.valueOf(summary.materialPurchasePriceMissingCount()));
-        }
-        VBox box = compactBox(DialogUtil.message("home.stat.initialBalance"),
-                Bicimlendirici.money(summary.initialBalanceRemaining()), breakdown);
-        // Only an overrun is marked; a healthy balance needs no colour of its own.
-        if (summary.isInitialBalanceOverrun()) {
-            box.getStyleClass().add("stat-box-due");
-        }
-        return box;
-    }
-
-    /**
-     * How much of the agreed figure the materials have not covered yet, taken
-     * at the price they are sold on at rather than what they cost.
-     */
-    private static VBox balanceAfterMaterialSaleBox(JobSummary summary) {
-        FigureBreakdown breakdown = FigureBreakdown.of("breakdown.balanceAfterMaterialSale.title")
-                .first("breakdown.line.initialBalance", summary.initialBalance())
-                .minus("breakdown.line.materialSale", summary.materialSaleTotalExcludingVat())
-                .result("breakdown.line.notCoveredYet", summary.initialBalanceAfterMaterialSale())
-                .note("breakdown.balanceAfterMaterialSale.note",
-                        Bicimlendirici.money(summary.materialSaleTotalIncludingVat()));
-        return compactBox(DialogUtil.message("home.stat.balanceAfterMaterialSale"),
-                Bicimlendirici.money(summary.initialBalanceAfterMaterialSale()), breakdown);
     }
 
     /** Profit, with the subtraction behind it spelled out line by line. */

@@ -29,11 +29,11 @@ import javafx.scene.layout.VBox;
  * programme decides what a month earned and what is owed.
  *
  * <pre>
- * FigureBreakdown.of("breakdown.initialBalance.title")
+ * FigureBreakdown.of("breakdown.agreedFigureProfit.title")
  *         .first("breakdown.line.initialBalance", summary.initialBalance())
  *         .minus("breakdown.line.materialPurchase", summary.materialPurchaseTotal())
  *         .minus("breakdown.line.wages", summary.attendanceTotal())
- *         .result("breakdown.line.inHand", summary.initialBalanceRemaining());
+ *         .result("breakdown.line.profit", summary.agreedFigureProfit());
  * </pre>
  */
 public final class FigureBreakdown {

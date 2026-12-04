@@ -240,11 +240,11 @@ class JobSummaryCalculatorTest {
     }
 
     @Test
-    void whatTheMaterialsHaveNotCoveredIsTheAgreedFigureLessTheirSalePrice() {
+    void aSiteTakenOnForAnAgreedFigureEarnsWhatIsLeftAfterMaterialAndWages() {
         Job job = new Job(customer, JobType.SITE, "Çekmeköy Villa", null, LocalDate.of(2026, 9, 1), null,
                 JobStatus.ACTIVE, null, null, false, null);
         job.setInitialBalance(new BigDecimal("1000000"));
-        // Bought at 100, sold on at 150: 150.000 of the agreed figure is covered.
+        // Bought 1.000 m at 100 TL: 100.000 spent on material.
         List<MaterialItem> materials = List.of(
                 new MaterialItem(job, cable, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1000),
                         BigDecimal.valueOf(100), null, BigDecimal.valueOf(150), PriceEntryType.UNIT, null, null, null));
@@ -253,20 +253,43 @@ class JobSummaryCalculatorTest {
 
         JobSummary summary = calculator.calculate(job, materials, attendances, List.of());
 
-        // Counted at the sale price, and wages do not enter this one at all.
-        assertThat(summary.initialBalanceAfterMaterialSale()).isEqualByComparingTo("850000.00");
-        // The other balance answers a different question and keeps its own figure.
-        assertThat(summary.initialBalanceRemaining()).isEqualByComparingTo("898000.00");
+        // 1.000.000 − 100.000 material − 2.000 wages = 898.000
+        assertThat(summary.agreedFigureSpend()).isEqualByComparingTo("102000.00");
+        assertThat(summary.agreedFigureProfit()).isEqualByComparingTo("898000.00");
+        // The four figures the screen shows add up: agreed − material − wages = profit.
+        assertThat(summary.initialBalance()
+                .subtract(summary.materialPurchaseTotal())
+                .subtract(summary.attendanceTotal()))
+                .isEqualByComparingTo(summary.agreedFigureProfit());
+        // What the customer was invoiced plays no part in it.
+        assertThat(summary.saleIncludingVat()).isEqualByComparingTo("150000.00");
     }
 
     @Test
-    void aSiteWithoutAnAgreedFigureHasNothingToTakeTheMaterialsOffOf() {
-        Job job = new Job(customer, JobType.SITE, "Bakiyesiz", null, LocalDate.of(2026, 9, 1), null,
+    void spendingPastTheAgreedFigureMeansTheSiteIsLosingMoney() {
+        Job job = new Job(customer, JobType.SITE, "Küçük İş", null, LocalDate.of(2026, 9, 1), null,
                 JobStatus.ACTIVE, null, null, false, null);
+        job.setInitialBalance(new BigDecimal("1000"));
+        List<Attendance> attendances = List.of(
+                new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1500)));
+
+        JobSummary summary = calculator.calculate(job, List.of(), attendances, List.of());
+
+        assertThat(summary.agreedFigureProfit()).isEqualByComparingTo("-500.00");
+        assertThat(summary.isInitialBalanceOverrun()).isTrue();
+    }
+
+    @Test
+    void aJobWithNoAgreedFigureHasNoAgreedFigureProfit() {
+        Job job = new Job(customer, JobType.SERVICE, "Arıza", null, LocalDate.of(2026, 9, 1), null,
+                JobStatus.COMPLETED, BigDecimal.valueOf(800), null, false, null);
 
         JobSummary summary = calculator.calculate(job, List.of(), List.of(), List.of());
 
-        assertThat(summary.initialBalanceAfterMaterialSale()).isNull();
+        assertThat(summary.hasInitialBalance()).isFalse();
+        assertThat(summary.agreedFigureProfit()).isNull();
+        // Such a job still has the ordinary sale-less-cost profit.
+        assertThat(summary.profit()).isEqualByComparingTo("800.00");
     }
 
     @Test
