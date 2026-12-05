@@ -33,6 +33,8 @@
                     <ToggleButton fx:id="systemThemeButton" text="%settings.theme.system" toggleGroup="$themeGroup"/>
                 </HBox>
             </HBox>
+            <CheckBox fx:id="touchModeCheckBox" text="%settings.touchMode.enabled"/>
+            <Label text="%settings.touchMode.hint" styleClass="field-hint" wrapText="true"/>
             <CheckBox fx:id="reminderCheckBox" text="%settings.reminder.enabled"/>
         </VBox>
 

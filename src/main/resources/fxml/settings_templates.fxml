@@ -11,14 +11,17 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.layout.FlowPane?>
 
 <VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
       fx:controller="com.electrician.tracker.ui.controller.settings.TemplateSettingsController"
       spacing="10" styleClass="settings-section">
     <HBox spacing="10" styleClass="toolbar">
         <Label text="%settings.section.templates" styleClass="section-title"/>
-        <Region HBox.hgrow="ALWAYS"/>
-        <Button text="%template.action.new" onAction="#onNew" styleClass="action-add"/>
+        <!-- The actions wrap to a second line instead of being clipped on a narrow screen. -->
+        <FlowPane hgap="10" vgap="8" alignment="CENTER_RIGHT" HBox.hgrow="ALWAYS">
+            <Button text="%template.action.new" onAction="#onNew" styleClass="action-add"/>
+        </FlowPane>
     </HBox>
     <Label text="%settings.templates.hint" styleClass="muted-text" wrapText="true"/>
     <HBox spacing="16">

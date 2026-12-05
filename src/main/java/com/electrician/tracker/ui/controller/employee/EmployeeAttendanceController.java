@@ -23,6 +23,7 @@ import com.electrician.tracker.service.user.AccessControl;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
 import com.electrician.tracker.ui.util.format.Bicimlendirici;
 import com.electrician.tracker.ui.util.table.TableSorting;
+import com.electrician.tracker.ui.util.theme.TouchMetrics;
 import com.electrician.tracker.ui.util.task.TaskRunner;
 import com.electrician.tracker.ui.util.view.FigureBreakdown;
 import com.electrician.tracker.ui.util.view.StatBoxes;
@@ -281,6 +282,8 @@ public class EmployeeAttendanceController {
                 new TableColumn<>(DialogUtil.message("attendance.field.workedDays"));
         TableSorting.text(worked, j -> Bicimlendirici.workedDays(j.days()));
         columns.add(worked);
+        // On a tablet the money has to fit; the dates are in the calendar tab.
+        TouchMetrics.hideSecondaryOnTouch(worked);
         jobTable.getColumns().setAll(columns);
         jobTable.setPlaceholder(new Label(DialogUtil.message("attendance.empty")));
         jobTable.setRowFactory(ignored -> new javafx.scene.control.TableRow<>() {
@@ -443,7 +446,8 @@ public class EmployeeAttendanceController {
     }
 
     private static void fitHeight(TableView<?> table, int rowCount) {
-        table.setPrefHeight(Math.min(MAX_TABLE_HEIGHT, HEADER_HEIGHT + Math.max(rowCount, 1) * ROW_HEIGHT));
+        table.setPrefHeight(Math.min(MAX_TABLE_HEIGHT, TouchMetrics.headerHeight(HEADER_HEIGHT)
+                + Math.max(rowCount, 1) * TouchMetrics.rowHeight(ROW_HEIGHT)));
     }
 
     // ---- Calendar -----------------------------------------------------------

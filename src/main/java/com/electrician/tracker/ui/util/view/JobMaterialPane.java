@@ -28,6 +28,7 @@ import com.electrician.tracker.ui.util.format.VatLabels;
 import com.electrician.tracker.ui.util.table.BulkSelection;
 import com.electrician.tracker.ui.util.table.MaterialColumns;
 import com.electrician.tracker.ui.util.table.TableSorting;
+import com.electrician.tracker.ui.util.theme.TouchMetrics;
 import com.electrician.tracker.ui.util.theme.AppIcon;
 import com.electrician.tracker.ui.util.theme.Icons;
 import javafx.geometry.Pos;
@@ -135,8 +136,8 @@ public final class JobMaterialPane {
 
     /** "Grup dağılımı (KDV hariç)" and the group table; clicking a group lists its lines, "Toplam" lists all. */
     private VBox groupSection(Long jobId, MaterialGroupBreakdown breakdown, LinesView lines) {
-        TableView<MaterialGroupTotal> table = MaterialGroupTable.build(breakdown, ROW_HEIGHT,
-                HEADER_HEIGHT + TABLE_BORDER, MAX_GROUP_ROWS);
+        TableView<MaterialGroupTotal> table = MaterialGroupTable.build(breakdown, TouchMetrics.rowHeight(ROW_HEIGHT),
+                TouchMetrics.headerHeight(HEADER_HEIGHT) + TABLE_BORDER, MAX_GROUP_ROWS);
         lines.bindGroupTable(table);
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, row) -> {
             if (row == null || lines.isUpdating()) {
@@ -188,7 +189,7 @@ public final class JobMaterialPane {
             this.breakdown = breakdown;
             table.getColumns().setAll(lineColumns(groupColumn));
             table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
-            table.setFixedCellSize(ROW_HEIGHT);
+            table.setFixedCellSize(TouchMetrics.rowHeight(ROW_HEIGHT));
             table.setPlaceholder(new Label(DialogUtil.message("material.empty")));
             table.setRowFactory(tv -> {
                 TableRow<MaterialItem> row = new TableRow<>();
@@ -261,8 +262,8 @@ public final class JobMaterialPane {
             allButton.setText(DialogUtil.message(all ? "material.lines.backToGroup" : "material.lines.all"));
             groupColumn.setVisible(all);
             table.setItems(TableSorting.sorted(lines, TableSorting.materialLines()));
-            table.setPrefHeight(HEADER_HEIGHT + TABLE_BORDER
-                    + Math.min(Math.max(lines.size(), 1), MAX_LINE_ROWS) * ROW_HEIGHT);
+            table.setPrefHeight(TouchMetrics.headerHeight(HEADER_HEIGHT) + TABLE_BORDER
+                    + Math.min(Math.max(lines.size(), 1), MAX_LINE_ROWS) * TouchMetrics.rowHeight(ROW_HEIGHT));
         }
 
         /** Marks the shown group in the table above without reacting to it again. */

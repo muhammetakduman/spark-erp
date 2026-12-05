@@ -15,6 +15,7 @@ import com.electrician.tracker.service.user.UserPreferenceService;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
 import com.electrician.tracker.ui.util.dialog.SparkDialog;
 import com.electrician.tracker.ui.util.theme.ThemeService;
+import com.electrician.tracker.ui.util.theme.TouchModeService;
 import com.electrician.tracker.ui.util.navigation.UnsavedChangesAware;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -44,6 +45,7 @@ public class SettingsController implements UnsavedChangesAware {
     private final ReportService reportService;
     private final AccessControl accessControl;
     private final ThemeService themeService;
+    private final TouchModeService touchModeService;
     private final UserPreferenceService preferences;
 
     @FXML
@@ -54,6 +56,8 @@ public class SettingsController implements UnsavedChangesAware {
     private ToggleButton darkThemeButton;
     @FXML
     private ToggleButton systemThemeButton;
+    @FXML
+    private CheckBox touchModeCheckBox;
     @FXML
     private CheckBox reminderCheckBox;
     @FXML
@@ -74,11 +78,12 @@ public class SettingsController implements UnsavedChangesAware {
     private DatePicker exportEndDatePicker;
 
     public SettingsController(BackupService backupService, ReportService reportService,
-            AccessControl accessControl, ThemeService themeService, UserPreferenceService preferences) {
+            AccessControl accessControl, ThemeService themeService, TouchModeService touchModeService, UserPreferenceService preferences) {
         this.backupService = backupService;
         this.reportService = reportService;
         this.accessControl = accessControl;
         this.themeService = themeService;
+        this.touchModeService = touchModeService;
         this.preferences = preferences;
     }
 
@@ -95,7 +100,10 @@ public class SettingsController implements UnsavedChangesAware {
         exportEndDatePicker.setValue(LocalDate.now());
     }
 
-    /** Açık · Koyu · Sistem and the login reminder; both apply at once and are kept per user. */
+    /**
+     * Açık · Koyu · Sistem, touch mode and the login reminder; each applies at
+     * once and is kept per user.
+     */
     private void setUpAppearance() {
         Map<ThemeMode, ToggleButton> buttons = new EnumMap<>(ThemeMode.class);
         buttons.put(ThemeMode.LIGHT, lightThemeButton);
@@ -110,6 +118,9 @@ public class SettingsController implements UnsavedChangesAware {
             }
             themeService.setMode((ThemeMode) selected.getUserData());
         });
+        touchModeCheckBox.setSelected(touchModeService.isEnabled());
+        touchModeCheckBox.selectedProperty()
+                .addListener((obs, old, enabled) -> touchModeService.setEnabled(enabled));
         reminderCheckBox.setSelected(preferences.isReminderEnabled());
         reminderCheckBox.selectedProperty().addListener((obs, old, enabled) -> preferences.setReminderEnabled(enabled));
     }

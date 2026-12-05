@@ -11,6 +11,7 @@ import com.electrician.tracker.ui.util.format.AppSignature;
 import com.electrician.tracker.ui.util.task.DayWatcher;
 import com.electrician.tracker.ui.util.theme.Stylesheets;
 import com.electrician.tracker.ui.util.theme.ThemeService;
+import com.electrician.tracker.ui.util.theme.TouchModeService;
 import com.electrician.tracker.ui.util.view.PendingJobsBadge;
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
@@ -50,19 +51,21 @@ public class StageManager {
     private final PendingJobsBadge pendingJobsBadge;
     private final AppSignature appSignature;
     private final ThemeService themeService;
+    private final TouchModeService touchModeService;
     private final DayWatcher dayWatcher;
     private final PendingReminder pendingReminder;
     private Stage stage;
 
     public StageManager(FxmlViewLoader fxmlViewLoader, AuthenticationService authenticationService,
             ContentNavigator contentNavigator, PendingJobsBadge pendingJobsBadge, AppSignature appSignature,
-            ThemeService themeService, DayWatcher dayWatcher, PendingReminder pendingReminder) {
+            ThemeService themeService, TouchModeService touchModeService, DayWatcher dayWatcher, PendingReminder pendingReminder) {
         this.fxmlViewLoader = fxmlViewLoader;
         this.authenticationService = authenticationService;
         this.contentNavigator = contentNavigator;
         this.pendingJobsBadge = pendingJobsBadge;
         this.appSignature = appSignature;
         this.themeService = themeService;
+        this.touchModeService = touchModeService;
         this.dayWatcher = dayWatcher;
         this.pendingReminder = pendingReminder;
     }
@@ -71,6 +74,7 @@ public class StageManager {
     public void start(Stage primaryStage) {
         this.stage = primaryStage;
         themeService.applyCurrentUserTheme();
+        touchModeService.applyCurrentUserChoice();
         showEntryScreen();
         stage.show();
         dayWatcher.start();
@@ -94,6 +98,7 @@ public class StageManager {
         pendingJobsBadge.reset();
         authenticationService.logout();
         themeService.applyCurrentUserTheme();
+        touchModeService.applyCurrentUserChoice();
         showEntryScreen();
     }
 
@@ -131,6 +136,7 @@ public class StageManager {
      */
     private void showMain() {
         themeService.applyCurrentUserTheme();
+        touchModeService.applyCurrentUserChoice();
         Parent root = fxmlViewLoader.load(ViewPaths.MAIN);
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         Scene scene = new Scene(root, Math.min(MAIN_WIDTH, screen.getWidth()),

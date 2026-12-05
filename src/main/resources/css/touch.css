@@ -1,0 +1,199 @@
+/*
+ * Touch mode: the same programme with room to put a finger on it.
+ *
+ * Loaded on top of app.css, never instead of it, so every rule here is a
+ * size. Nothing in this file mentions a colour, and no screen knows the mode
+ * exists — which is why one file covers all forty of them.
+ *
+ * The sizes come from one number: a fingertip lands on about 44 points, so
+ * anything meant to be tapped is at least that tall. The things that were
+ * hardest to hit are the ones nobody styles — a scrollbar thumb, a date
+ * picker's day cell, a checkbox box — so they are here too.
+ *
+ * Type goes up, but not uniformly: small print that carries information
+ * (hints, notes, the other side of a VAT amount) becomes readable, while a
+ * badge stays a badge. Making everything big would push the figures off the
+ * screen, which is the problem this mode is meant to solve.
+ */
+
+/* ---- Type ------------------------------------------------------------- */
+
+.root {
+    -fx-font-size: 15.5px;
+}
+
+/* Small print that says something, lifted out of squinting range. */
+.muted-text,
+.info-note,
+.vat-note,
+.breakdown-note,
+.field-hint,
+.foreign-detail,
+.char-counter,
+.field-error-text,
+.login-field-label,
+.template-meta,
+.template-type-caption,
+.reminder-place,
+.reminder-postponed,
+.week-day-count,
+.week-job,
+.week-person-job,
+.diagram-note,
+.diagram-part-name,
+.diagram-part-source {
+    -fx-font-size: 13.5px;
+}
+
+/* A badge is a mark, not a sentence: readable, still clearly secondary. */
+.badge,
+.half-day-badge,
+.inactive-tag,
+.warning-badge,
+.role-badge,
+.urgent-badge,
+.status-pill,
+.menu-badge,
+.person-badge {
+    -fx-font-size: 12px;
+}
+
+.stat-title {
+    -fx-font-size: 13px;
+}
+
+.stat-value {
+    -fx-font-size: 19px;
+}
+
+.section-title {
+    -fx-font-size: 20px;
+}
+
+/* ---- Things that get tapped ------------------------------------------- */
+
+.button,
+.toggle-button,
+.combo-box,
+.date-picker,
+.text-field,
+.password-field,
+.choice-box,
+.spinner {
+    -fx-min-height: 44;
+    -fx-padding: 8 14 8 14;
+}
+
+/* These two were deliberately small to sit under a table; they still have to be hit. */
+.table-actions .button,
+.reminder-row .button {
+    -fx-font-size: 14px;
+    -fx-min-height: 44;
+    -fx-padding: 8 16 8 16;
+}
+
+/* The drop-down arrow is a target of its own, not part of the field. */
+.combo-box > .arrow-button,
+.date-picker > .arrow-button {
+    -fx-min-width: 38;
+}
+
+/* A 14px box is the smallest thing in the programme; this is the whole row. */
+.check-box {
+    -fx-min-height: 40;
+}
+
+.check-box > .box,
+.radio-button > .radio {
+    -fx-min-width: 22;
+    -fx-min-height: 22;
+    -fx-padding: 4;
+}
+
+/* ---- Tables ----------------------------------------------------------- */
+
+.table-row-cell {
+    -fx-cell-size: 44;
+}
+
+.table-view .table-cell {
+    -fx-padding: 6 10 6 10;
+}
+
+.table-view .column-header {
+    -fx-pref-height: 44;
+}
+
+.table-view .column-header .label {
+    -fx-font-size: 14px;
+}
+
+/* ---- Scrollbars: app.css leaves these at the mouse-sized default ------ */
+
+.scroll-bar:vertical {
+    -fx-pref-width: 20;
+}
+
+.scroll-bar:horizontal {
+    -fx-pref-height: 20;
+}
+
+.scroll-bar > .thumb {
+    -fx-background-radius: 10;
+}
+
+.scroll-bar > .increment-button,
+.scroll-bar > .decrement-button {
+    -fx-pref-width: 20;
+    -fx-pref-height: 20;
+}
+
+/* ---- Tabs ------------------------------------------------------------- */
+
+.tab-pane > .tab-header-area > .headers-region > .tab {
+    -fx-padding: 10 20 10 20;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-label {
+    -fx-font-size: 15px;
+}
+
+.detail-tabs > .tab-header-area > .headers-region > .tab {
+    -fx-padding: 12 22 12 22;
+}
+
+/* ---- Side menu -------------------------------------------------------- */
+
+.menu-button {
+    -fx-font-size: 15.5px;
+    -fx-min-height: 48;
+}
+
+/* ---- Lists, drop-downs, context menus --------------------------------- */
+
+.list-cell {
+    -fx-min-height: 40;
+    -fx-padding: 8 10 8 10;
+}
+
+.combo-box-popup .list-cell {
+    -fx-min-height: 44;
+    -fx-padding: 10 12 10 12;
+}
+
+.menu-item {
+    -fx-min-height: 44;
+    -fx-padding: 10 14 10 14;
+}
+
+/* ---- Date picker: the day cells are the smallest targets in the app --- */
+
+.date-picker-popup > * > .day-cell {
+    -fx-min-width: 40;
+    -fx-min-height: 38;
+    -fx-font-size: 14px;
+}
+
+.date-picker-popup > * > .day-name-cell {
+    -fx-font-size: 13px;
+}

@@ -13,6 +13,7 @@ import com.electrician.tracker.ui.util.dialog.DialogUtil;
 import com.electrician.tracker.ui.util.format.Bicimlendirici;
 import com.electrician.tracker.ui.util.format.EnumLabels;
 import com.electrician.tracker.ui.util.table.BulkSelection;
+import com.electrician.tracker.ui.util.theme.TouchMetrics;
 import com.electrician.tracker.ui.util.table.TableSorting;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -59,7 +60,8 @@ public final class JobPaymentPane {
         TableSorting.text(note, Payment::getNote);
         table.getColumns().setAll(List.of(date, amount, method, note));
         table.setPlaceholder(new Label(DialogUtil.message("payment.empty")));
-        table.setPrefHeight(Math.min(MAX_TABLE_HEIGHT, HEADER_HEIGHT + Math.max(payments.size(), 1) * ROW_HEIGHT));
+        table.setPrefHeight(Math.min(MAX_TABLE_HEIGHT, TouchMetrics.headerHeight(HEADER_HEIGHT)
+                + Math.max(payments.size(), 1) * TouchMetrics.rowHeight(ROW_HEIGHT)));
         table.setRowFactory(tv -> {
             TableRow<Payment> row = new TableRow<>();
             row.setOnMouseClicked(event -> {

@@ -103,14 +103,16 @@
         <HBox spacing="10" styleClass="toolbar">
             <Label text="%quote.section.items" styleClass="subsection-title"/>
             <Label fx:id="lineCountLabel" styleClass="muted-text"/>
-            <Region HBox.hgrow="ALWAYS"/>
-            <Button text="%quote.action.fromTemplate" onAction="#onAddFromTemplate" styleClass="action-from-template"/>
-            <MenuButton text="%action.more" styleClass="more-button">
+            <!-- The actions wrap to a second line instead of being clipped on a narrow screen. -->
+            <FlowPane hgap="10" vgap="8" alignment="CENTER_RIGHT" HBox.hgrow="ALWAYS">
+                <Button text="%quote.action.fromTemplate" onAction="#onAddFromTemplate" styleClass="action-from-template"/>
+                <MenuButton text="%action.more" styleClass="more-button">
                 <items>
-                    <MenuItem text="%quote.action.saveItemsAsTemplate" onAction="#onSaveItemsAsTemplate"
-                              styleClass="action-template"/>
+                <MenuItem text="%quote.action.saveItemsAsTemplate" onAction="#onSaveItemsAsTemplate"
+                styleClass="action-template"/>
                 </items>
-            </MenuButton>
+                </MenuButton>
+            </FlowPane>
         </HBox>
         <Label fx:id="itemSetNotice" styleClass="flash-strip" maxWidth="Infinity" visible="false" managed="false"/>
         <Label fx:id="smallFontNotice" text="%quote.items.smallFont" styleClass="info-strip"

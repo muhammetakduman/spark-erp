@@ -10,14 +10,19 @@ import org.springframework.stereotype.Service;
 
 /**
  * Per-user choices kept in the setting table: the colour theme (default
- * {@link ThemeMode#SYSTEM}), whether pending daily jobs are shown at login
- * (default on) and the day that reminder was last shown. Without a logged-in
- * user the defaults apply and nothing is stored.
+ * {@link ThemeMode#SYSTEM}), touch mode (default off), whether pending daily
+ * jobs are shown at login (default on) and the day that reminder was last
+ * shown. Without a logged-in user the defaults apply and nothing is stored.
+ *
+ * <p>Touch mode is per user and not per machine because the same install is
+ * used from a desk and from a tablet by different people; the man who works
+ * off the tablet turns it on once and it follows his login.
  */
 @Service
 public class UserPreferenceService {
 
     private static final String THEME_KEY = "theme.";
+    private static final String TOUCH_KEY = "touch.";
     private static final String REMINDER_ENABLED_KEY = "reminder.enabled.";
     private static final String REMINDER_LAST_SHOWN_KEY = "reminder.lastShown.";
 
@@ -36,6 +41,16 @@ public class UserPreferenceService {
 
     public void setThemeMode(ThemeMode mode) {
         userKey(THEME_KEY).ifPresent(key -> settingService.setValue(key, mode.name()));
+    }
+
+    /** Roomier, finger-sized controls; off unless the user asked for them. */
+    public boolean isTouchMode() {
+        return userKey(TOUCH_KEY).flatMap(settingService::getValue).map(Boolean::parseBoolean)
+                .orElse(false);
+    }
+
+    public void setTouchMode(boolean enabled) {
+        userKey(TOUCH_KEY).ifPresent(key -> settingService.setValue(key, String.valueOf(enabled)));
     }
 
     public boolean isReminderEnabled() {

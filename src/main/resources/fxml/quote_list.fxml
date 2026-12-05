@@ -12,6 +12,7 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.layout.FlowPane?>
 
 <BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
             fx:controller="com.electrician.tracker.ui.controller.quote.QuoteListController"
@@ -38,12 +39,12 @@
                 <Region HBox.hgrow="ALWAYS"/>
                 <Button text="%quote.action.new" onAction="#onNew" styleClass="primary-button,action-add"/>
             </HBox>
-            <HBox spacing="8" styleClass="toolbar">
+            <FlowPane hgap="8" vgap="8" styleClass="toolbar">
                 <Button text="%quote.action.open" onAction="#onOpen" styleClass="action-open"/>
                 <Button text="%quote.action.copy" onAction="#onCopy" styleClass="action-copy"/>
                 <Button text="%quote.action.pdf" onAction="#onPdf" styleClass="action-pdf"/>
                 <Button fx:id="deleteButton" text="%action.delete" onAction="#onDelete" styleClass="danger-button,action-delete"/>
-            </HBox>
+            </FlowPane>
         </VBox>
     </top>
     <center>

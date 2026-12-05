@@ -22,6 +22,7 @@ import com.electrician.tracker.ui.util.dialog.DeleteConfirmation;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
 import com.electrician.tracker.ui.util.format.Bicimlendirici;
 import com.electrician.tracker.ui.util.table.BulkSelection;
+import com.electrician.tracker.ui.util.theme.TouchMetrics;
 import com.electrician.tracker.ui.util.table.TableSorting;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -220,6 +221,7 @@ public final class JobAttendancePane {
             TableColumn<EmployeeWageSummary, BigDecimal> average =
                     new TableColumn<>(DialogUtil.message("attendance.field.averageWage"));
             TableSorting.money(average, EmployeeWageSummary::averageWage);
+            TouchMetrics.hideSecondaryOnTouch(average);
             TableColumn<EmployeeWageSummary, BigDecimal> total =
                     new TableColumn<>(DialogUtil.message("attendance.field.total"));
             TableSorting.money(total, EmployeeWageSummary::totalWage);
@@ -235,6 +237,9 @@ public final class JobAttendancePane {
                 new TableColumn<>(DialogUtil.message("attendance.field.workedDays"));
         TableSorting.text(worked, s -> Bicimlendirici.workedDays(s.days()));
         columns.add(worked);
+        // On a tablet: the average is total ÷ days, and the dates are listed
+        // row by row in the table underneath.
+        TouchMetrics.hideSecondaryOnTouch(worked);
         table.getColumns().setAll(columns);
         table.setPlaceholder(new Label(DialogUtil.message("attendance.empty")));
         fitHeight(table, summaries.size());
@@ -335,7 +340,8 @@ public final class JobAttendancePane {
     }
 
     private static void fitHeight(TableView<?> table, int rowCount) {
-        table.setPrefHeight(Math.min(MAX_TABLE_HEIGHT, HEADER_HEIGHT + Math.max(rowCount, 1) * ROW_HEIGHT));
+        table.setPrefHeight(Math.min(MAX_TABLE_HEIGHT, TouchMetrics.headerHeight(HEADER_HEIGHT)
+                + Math.max(rowCount, 1) * TouchMetrics.rowHeight(ROW_HEIGHT)));
     }
 
     private static final class MoneyConverter extends StringConverter<BigDecimal> {
