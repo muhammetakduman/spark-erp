@@ -3,15 +3,43 @@ package com.electrician.tracker.dto.employee;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** An employee's attendance in a date range, grouped by job, with overall totals. */
+/**
+ * An employee's attendance in a date range, grouped by job, with overall
+ * totals and every advance he was handed in the same range.
+ *
+ * <p>The three figures that matter together are the earnings, the advances and
+ * the difference, because the difference is what actually gets paid out at the
+ * end of the month. An advance is not a cost of its own — it is part of the
+ * wage, handed over early — so it never increases what a job cost.
+ */
 public record EmployeeAttendanceReport(
         List<EmployeeJobAttendance> jobs,
         BigDecimal dayCount,
-        BigDecimal totalWage) {
+        BigDecimal totalWage,
+        BigDecimal advanceTotal,
+        List<EmployeeAdvanceLine> advances) {
 
-    /** Day counts only; every wage total is removed. */
+    /** Earned less taken: what is still to be paid for this range. */
+    public BigDecimal remainingPayment() {
+        if (totalWage == null) {
+            return null;
+        }
+        return totalWage.subtract(advanceTotal == null ? BigDecimal.ZERO : advanceTotal);
+    }
+
+    /** He has been handed more than he has earned in this range. */
+    public boolean isAdvancedPastEarnings() {
+        BigDecimal remaining = remainingPayment();
+        return remaining != null && remaining.signum() < 0;
+    }
+
+    public boolean hasAdvances() {
+        return !advances.isEmpty();
+    }
+
+    /** Day counts only; every wage and advance total is removed. */
     public EmployeeAttendanceReport withoutWages() {
         return new EmployeeAttendanceReport(jobs.stream().map(EmployeeJobAttendance::withoutWages).toList(),
-                dayCount, null);
+                dayCount, null, null, List.of());
     }
 }

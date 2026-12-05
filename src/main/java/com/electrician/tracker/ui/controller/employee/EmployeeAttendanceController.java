@@ -1,23 +1,31 @@
 package com.electrician.tracker.ui.controller.employee;
 
 import java.io.File;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.electrician.tracker.domain.employee.Employee;
 import com.electrician.tracker.domain.job.JobType;
+import com.electrician.tracker.dto.employee.AdvanceOverview;
 import com.electrician.tracker.dto.employee.AttendanceMatrix;
+import com.electrician.tracker.dto.employee.EmployeeAdvanceLine;
 import com.electrician.tracker.dto.employee.EmployeeAttendanceReport;
 import com.electrician.tracker.dto.employee.EmployeeJobAttendance;
+import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.service.employee.AttendanceService;
 import com.electrician.tracker.service.employee.EmployeeService;
 import com.electrician.tracker.service.report.ReportService;
-import com.electrician.tracker.ui.util.format.Bicimlendirici;
+import com.electrician.tracker.service.user.AccessControl;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
+import com.electrician.tracker.ui.util.format.Bicimlendirici;
 import com.electrician.tracker.ui.util.table.TableSorting;
 import com.electrician.tracker.ui.util.task.TaskRunner;
+import com.electrician.tracker.ui.util.view.FigureBreakdown;
+import com.electrician.tracker.ui.util.view.StatBoxes;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -25,7 +33,10 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -36,8 +47,21 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 /**
- * "Personel Puantaj Detayı": one employee's attendance in a date range
- * grouped by job, plus a calendar matrix of all employees.
+ * "Personel Puantaj Detayı": what one man worked in a date range and what he
+ * is owed for it, a calendar of everybody's days, and — across every job —
+ * who has been handed how much in advances.
+ *
+ * <p>The screen used to answer only the first half of the question. It said
+ * how many days a man worked and what that earned, and stopped there, so the
+ * figure it showed was not the figure that gets paid out: an advance already
+ * handed over is part of that wage. Three figures now sit at the top of the
+ * tab — earned, taken, still to pay — and the last of them is the one that
+ * matters at the end of the month.
+ *
+ * <p>"Kime ne kadar avans verdim" is a question about people, not about one
+ * site, so it has a tab of its own: a line per man and under it every advance
+ * with its date, its job and its note. Advances are money, so that tab exists
+ * only for a user who may see money.
  */
 @Component
 @Scope("prototype")
@@ -48,10 +72,17 @@ public class EmployeeAttendanceController {
             DateTimeFormatter.ofPattern("EEE", Bicimlendirici.TURKISH);
     private static final int SHORT_NAME_LENGTH = 10;
     private static final String ELLIPSIS = "…";
+    private static final double ROW_HEIGHT = 30;
+    private static final double HEADER_HEIGHT = 42;
+    private static final double MAX_TABLE_HEIGHT = 420;
+    private static final double JOB_COLUMN_WIDTH = 280;
+    private static final double NOTE_COLUMN_WIDTH = 220;
+    private static final double BADGE_SPACING = 8;
 
     private final AttendanceService attendanceService;
     private final EmployeeService employeeService;
     private final ReportService reportService;
+    private final AccessControl accessControl;
     private final TaskRunner taskRunner;
 
     @FXML
@@ -65,15 +96,30 @@ public class EmployeeAttendanceController {
     @FXML
     private TabPane tabPane;
     @FXML
-    private VBox jobListBox;
+    private VBox employeeStatHolder;
+    @FXML
+    private Label employeeWarning;
+    @FXML
+    private TableView<EmployeeJobAttendance> jobTable;
     @FXML
     private GridPane matrixGrid;
+    @FXML
+    private Tab advanceTab;
+    @FXML
+    private VBox advanceStatHolder;
+    @FXML
+    private Label advanceWarning;
+    @FXML
+    private TableView<EmployeeWageSummary> advanceEmployeeTable;
+    @FXML
+    private TableView<EmployeeAdvanceLine> advanceTable;
 
     public EmployeeAttendanceController(AttendanceService attendanceService, EmployeeService employeeService,
-            ReportService reportService, TaskRunner taskRunner) {
+            ReportService reportService, AccessControl accessControl, TaskRunner taskRunner) {
         this.attendanceService = attendanceService;
         this.employeeService = employeeService;
         this.reportService = reportService;
+        this.accessControl = accessControl;
         this.taskRunner = taskRunner;
     }
 
@@ -91,6 +137,12 @@ public class EmployeeAttendanceController {
         fromDatePicker.setValue(thisMonth.atDay(1));
         toDatePicker.setValue(thisMonth.atEndOfMonth());
         setUpEmployeeCombo();
+        setUpJobTable();
+        if (accessControl.canViewFinancials()) {
+            setUpAdvanceTables();
+        } else {
+            tabPane.getTabs().remove(advanceTab);
+        }
         employeeComboBox.valueProperty().addListener((obs, o, n) -> refresh());
         fromDatePicker.valueProperty().addListener((obs, o, n) -> refresh());
         toDatePicker.valueProperty().addListener((obs, o, n) -> refresh());
@@ -132,51 +184,255 @@ public class EmployeeAttendanceController {
         Employee employee = employeeComboBox.getValue();
         taskRunner.run(() -> new ScreenData(
                         employee == null ? null : attendanceService.reportForEmployee(employee.getId(), from, to),
-                        attendanceService.matrix(from, to)),
+                        attendanceService.matrix(from, to),
+                        attendanceService.advanceOverview(from, to)),
                 this::show, loadingIndicator, tabPane);
     }
 
     private void show(ScreenData data) {
-        showJobList(data.report());
+        showEmployee(data.report());
         showMatrix(data.matrix());
+        if (accessControl.canViewFinancials()) {
+            showAdvances(data.advances());
+        }
     }
 
-    // ---- By job -------------------------------------------------------------
+    // ---- One employee -------------------------------------------------------
 
-    private void showJobList(EmployeeAttendanceReport report) {
-        jobListBox.getChildren().clear();
-        if (report == null || report.jobs().isEmpty()) {
-            jobListBox.getChildren().add(new Label(DialogUtil.message("attendance.empty")));
+    private void showEmployee(EmployeeAttendanceReport report) {
+        if (report == null) {
+            employeeStatHolder.getChildren().clear();
+            jobTable.getItems().clear();
+            warn(employeeWarning, null);
             return;
         }
-        for (EmployeeJobAttendance job : report.jobs()) {
-            jobListBox.getChildren().add(jobRow(job));
+        replaceRow(employeeStatHolder, employeeBoxes(report));
+        jobTable.getItems().setAll(report.jobs());
+        fitHeight(jobTable, report.jobs().size());
+        warn(employeeWarning, report.isAdvancedPastEarnings()
+                ? DialogUtil.message("advance.warning.employeeOverdrawn",
+                        Bicimlendirici.money(report.remainingPayment().negate()))
+                : null);
+    }
+
+    /**
+     * Days, earned, taken and still to pay. The last is the one that is
+     * actually handed over, so it carries the warning colour when it has gone
+     * negative — more paid out than worked for.
+     */
+    private List<VBox> employeeBoxes(EmployeeAttendanceReport report) {
+        List<VBox> boxes = new ArrayList<>();
+        boxes.add(StatBoxes.compactBox(DialogUtil.message("employeeAttendance.stat.days"),
+                Bicimlendirici.daysWithUnit(report.dayCount()), null));
+        if (report.totalWage() == null) {
+            return boxes;
         }
-        Label totalBadge = badge(DialogUtil.message("employeeAttendance.total"), "badge-total");
-        Label totalText = new Label(withWage(Bicimlendirici.daysWithUnit(report.dayCount()), report.totalWage()));
-        totalText.getStyleClass().add("attendance-total");
-        HBox totalRow = new HBox(12, totalBadge, totalText);
-        totalRow.setAlignment(Pos.CENTER_LEFT);
-        jobListBox.getChildren().add(totalRow);
+        boxes.add(StatBoxes.compactBox(DialogUtil.message("employeeAttendance.stat.earned"),
+                Bicimlendirici.money(report.totalWage()),
+                FigureBreakdown.of("breakdown.earned.title")
+                        .result("breakdown.line.wages", report.totalWage(),
+                                Bicimlendirici.quantity(report.dayCount()))
+                        .note("breakdown.earned.note")));
+        BigDecimal advance = report.advanceTotal() == null ? BigDecimal.ZERO : report.advanceTotal();
+        boxes.add(StatBoxes.compactBox(DialogUtil.message("employeeAttendance.stat.advance"),
+                Bicimlendirici.money(advance),
+                FigureBreakdown.of("breakdown.advanceTotal.title")
+                        .result("breakdown.line.advance", advance)
+                        .note("breakdown.advanceTotal.note")));
+        VBox remaining = StatBoxes.compactBox(DialogUtil.message("employeeAttendance.stat.remaining"),
+                Bicimlendirici.money(report.remainingPayment()),
+                FigureBreakdown.of("breakdown.remainingPayment.title")
+                        .first("breakdown.line.wages", report.totalWage(),
+                                Bicimlendirici.quantity(report.dayCount()))
+                        .minus("breakdown.line.advance", advance)
+                        .result("breakdown.line.remainingPayment", report.remainingPayment())
+                        .note("breakdown.remainingPayment.note"));
+        remaining.getStyleClass().add(report.isAdvancedPastEarnings() ? "stat-box-due" : "stat-box-ok");
+        boxes.add(remaining);
+        return boxes;
     }
 
-    private Node jobRow(EmployeeJobAttendance job) {
-        boolean site = job.jobType() == JobType.SITE;
-        Label typeBadge = badge(DialogUtil.message(site ? "employeeAttendance.badge.site" : "employeeAttendance.badge.service"),
-                site ? "badge-site" : "badge-service");
-        Label title = new Label(job.jobLabel());
-        title.getStyleClass().add("form-label");
-        Label detail = new Label(withWage(Bicimlendirici.daysWithUnit(job.dayCount()) + " · "
-                + Bicimlendirici.workedDays(job.days()), job.totalWage()));
-        detail.setWrapText(true);
-        HBox row = new HBox(12, typeBadge, new VBox(2, title, detail));
-        row.getStyleClass().add("attendance-job-row");
-        return row;
+    private void setUpJobTable() {
+        List<TableColumn<EmployeeJobAttendance, ?>> columns = new ArrayList<>();
+        TableColumn<EmployeeJobAttendance, EmployeeJobAttendance> job =
+                new TableColumn<>(DialogUtil.message("employeeAttendance.field.job"));
+        job.setCellValueFactory(d -> new javafx.beans.property.SimpleObjectProperty<>(d.getValue()));
+        job.setCellFactory(ignored -> new JobCell());
+        job.setComparator(java.util.Comparator.comparing(EmployeeJobAttendance::jobLabel,
+                TableSorting.turkishText()));
+        job.setPrefWidth(JOB_COLUMN_WIDTH);
+        TableColumn<EmployeeJobAttendance, BigDecimal> days =
+                new TableColumn<>(DialogUtil.message("attendance.field.dayCount"));
+        TableSorting.number(days, EmployeeJobAttendance::dayCount, Bicimlendirici::days);
+        columns.addAll(List.of(job, days));
+        if (accessControl.canViewFinancials()) {
+            TableColumn<EmployeeJobAttendance, BigDecimal> earned =
+                    new TableColumn<>(DialogUtil.message("employeeAttendance.stat.earned"));
+            TableSorting.money(earned, EmployeeJobAttendance::totalWage);
+            TableColumn<EmployeeJobAttendance, BigDecimal> advance =
+                    new TableColumn<>(DialogUtil.message("attendance.field.advance"));
+            TableSorting.money(advance, EmployeeJobAttendance::advanceTotal);
+            TableColumn<EmployeeJobAttendance, BigDecimal> remaining =
+                    new TableColumn<>(DialogUtil.message("attendance.field.remainingPayment"));
+            TableSorting.money(remaining, EmployeeJobAttendance::remainingPayment);
+            columns.addAll(List.of(earned, advance, remaining));
+        }
+        TableColumn<EmployeeJobAttendance, String> worked =
+                new TableColumn<>(DialogUtil.message("attendance.field.workedDays"));
+        TableSorting.text(worked, j -> Bicimlendirici.workedDays(j.days()));
+        columns.add(worked);
+        jobTable.getColumns().setAll(columns);
+        jobTable.setPlaceholder(new Label(DialogUtil.message("attendance.empty")));
+        jobTable.setRowFactory(ignored -> new javafx.scene.control.TableRow<>() {
+            @Override
+            protected void updateItem(EmployeeJobAttendance item, boolean empty) {
+                super.updateItem(item, empty);
+                getStyleClass().remove("table-row-due");
+                if (!empty && item != null && item.isAdvancedPastEarnings()) {
+                    getStyleClass().add("table-row-due");
+                }
+            }
+        });
     }
 
-    /** "3 gün · 4.500,00 ₺"; the wage part is left out when it was not sent (no rights to see it). */
-    private static String withWage(String text, java.math.BigDecimal wage) {
-        return wage == null ? text : text + " · " + Bicimlendirici.money(wage);
+    /** "ŞANTİYE  Çamlık İnşaat – A Blok", or the advance-only badge when he has no days there. */
+    private static final class JobCell
+            extends javafx.scene.control.TableCell<EmployeeJobAttendance, EmployeeJobAttendance> {
+        @Override
+        protected void updateItem(EmployeeJobAttendance item, boolean empty) {
+            super.updateItem(item, empty);
+            if (empty || item == null) {
+                setGraphic(null);
+                setText(null);
+                return;
+            }
+            boolean site = item.jobType() == JobType.SITE;
+            Label badge = badge(DialogUtil.message(site
+                    ? "employeeAttendance.badge.site" : "employeeAttendance.badge.service"),
+                    site ? "badge-site" : "badge-service");
+            Label name = new Label(item.jobLabel());
+            HBox row = new HBox(BADGE_SPACING, badge, name);
+            row.setAlignment(Pos.CENTER_LEFT);
+            if (item.isAdvanceOnly()) {
+                row.getChildren().add(badge(DialogUtil.message("employeeAttendance.badge.advanceOnly"),
+                        "badge-warning"));
+            }
+            setGraphic(row);
+            setText(null);
+        }
+    }
+
+    // ---- Advances across every job -----------------------------------------
+
+    private void showAdvances(AdvanceOverview overview) {
+        replaceRow(advanceStatHolder, advanceBoxes(overview));
+        advanceEmployeeTable.getItems().setAll(overview.employees());
+        fitHeight(advanceEmployeeTable, overview.employees().size());
+        advanceTable.getItems().setAll(overview.advances());
+        fitHeight(advanceTable, overview.advances().size());
+        warn(advanceWarning, overview.hasOverdrawnEmployee()
+                ? DialogUtil.message("advance.warning.someoneOverdrawn") : null);
+    }
+
+    private List<VBox> advanceBoxes(AdvanceOverview overview) {
+        BigDecimal advance = overview.totalAdvance() == null ? BigDecimal.ZERO : overview.totalAdvance();
+        BigDecimal earned = overview.totalWage() == null ? BigDecimal.ZERO : overview.totalWage();
+        List<VBox> boxes = new ArrayList<>();
+        boxes.add(StatBoxes.compactBox(DialogUtil.message("advance.stat.people"),
+                String.valueOf(overview.advances().stream().map(EmployeeAdvanceLine::employeeId).distinct().count()),
+                null));
+        boxes.add(StatBoxes.compactBox(DialogUtil.message("employeeAttendance.stat.earned"),
+                Bicimlendirici.money(earned),
+                FigureBreakdown.of("breakdown.earned.title")
+                        .result("breakdown.line.earnedInRange", earned)
+                        .note("breakdown.earned.rangeNote")));
+        boxes.add(StatBoxes.compactBox(DialogUtil.message("employeeAttendance.stat.advance"),
+                Bicimlendirici.money(advance),
+                FigureBreakdown.of("breakdown.advanceTotal.title")
+                        .result("breakdown.line.advance", advance)
+                        .note("breakdown.advanceTotal.note")));
+        VBox remaining = StatBoxes.compactBox(DialogUtil.message("employeeAttendance.stat.remaining"),
+                Bicimlendirici.money(overview.totalRemaining()),
+                FigureBreakdown.of("breakdown.remainingPayment.title")
+                        .first("breakdown.line.wages", earned)
+                        .minus("breakdown.line.advance", advance)
+                        .result("breakdown.line.remainingPayment", overview.totalRemaining())
+                        .note("breakdown.remainingPayment.note"));
+        remaining.getStyleClass().add("stat-box-ok");
+        boxes.add(remaining);
+        return boxes;
+    }
+
+    private void setUpAdvanceTables() {
+        TableColumn<EmployeeWageSummary, String> person =
+                new TableColumn<>(DialogUtil.message("attendance.field.employee"));
+        TableSorting.text(person, s -> s.employeeName()
+                + (s.master() ? " (" + DialogUtil.message("employee.field.master") + ")" : ""));
+        person.setPrefWidth(JOB_COLUMN_WIDTH);
+        TableColumn<EmployeeWageSummary, BigDecimal> personDays =
+                new TableColumn<>(DialogUtil.message("attendance.field.dayCount"));
+        TableSorting.number(personDays, EmployeeWageSummary::dayCount, Bicimlendirici::days);
+        TableColumn<EmployeeWageSummary, BigDecimal> personEarned =
+                new TableColumn<>(DialogUtil.message("employeeAttendance.stat.earned"));
+        TableSorting.money(personEarned, EmployeeWageSummary::totalWage);
+        TableColumn<EmployeeWageSummary, BigDecimal> personAdvance =
+                new TableColumn<>(DialogUtil.message("attendance.field.advance"));
+        TableSorting.money(personAdvance, EmployeeWageSummary::advanceTotal);
+        TableColumn<EmployeeWageSummary, BigDecimal> personRemaining =
+                new TableColumn<>(DialogUtil.message("attendance.field.remainingPayment"));
+        TableSorting.money(personRemaining, EmployeeWageSummary::remainingPayment);
+        advanceEmployeeTable.getColumns().setAll(List.of(person, personDays, personEarned, personAdvance,
+                personRemaining));
+        advanceEmployeeTable.setPlaceholder(new Label(DialogUtil.message("advance.empty.range")));
+        advanceEmployeeTable.setRowFactory(ignored -> new javafx.scene.control.TableRow<>() {
+            @Override
+            protected void updateItem(EmployeeWageSummary item, boolean empty) {
+                super.updateItem(item, empty);
+                getStyleClass().remove("table-row-due");
+                if (!empty && item != null && item.isAdvancedPastEarnings()) {
+                    getStyleClass().add("table-row-due");
+                }
+            }
+        });
+
+        TableColumn<EmployeeAdvanceLine, LocalDate> date =
+                new TableColumn<>(DialogUtil.message("advance.field.date"));
+        TableSorting.date(date, EmployeeAdvanceLine::date);
+        TableColumn<EmployeeAdvanceLine, String> who =
+                new TableColumn<>(DialogUtil.message("advance.field.employee"));
+        TableSorting.text(who, EmployeeAdvanceLine::employeeName);
+        TableColumn<EmployeeAdvanceLine, String> where =
+                new TableColumn<>(DialogUtil.message("advance.field.job"));
+        TableSorting.text(where, EmployeeAdvanceLine::jobLabel);
+        where.setPrefWidth(JOB_COLUMN_WIDTH);
+        TableColumn<EmployeeAdvanceLine, BigDecimal> amount =
+                new TableColumn<>(DialogUtil.message("advance.field.amount"));
+        TableSorting.money(amount, EmployeeAdvanceLine::amount);
+        TableColumn<EmployeeAdvanceLine, String> note =
+                new TableColumn<>(DialogUtil.message("advance.field.note"));
+        TableSorting.text(note, EmployeeAdvanceLine::note);
+        note.setPrefWidth(NOTE_COLUMN_WIDTH);
+        advanceTable.getColumns().setAll(List.of(date, who, where, amount, note));
+        advanceTable.setPlaceholder(new Label(DialogUtil.message("advance.empty.range")));
+        advanceTable.setTooltip(new Tooltip(DialogUtil.message("advance.rows.tooltip")));
+    }
+
+    // ---- Shared -------------------------------------------------------------
+
+    /**
+     * Puts a fresh stat strip in its holder. The strip itself is the node
+     * StatBoxes built, not a copy of its children: it carries a width
+     * listener that refolds the boxes, and that listener only survives while
+     * the node it was attached to is the one on screen.
+     */
+    private static void replaceRow(VBox holder, List<VBox> boxes) {
+        holder.getChildren().setAll(StatBoxes.row(boxes));
+    }
+
+    private static void warn(Label label, String text) {
+        label.setText(text == null ? "" : text);
+        label.setVisible(text != null);
+        label.setManaged(text != null);
     }
 
     private static Label badge(String text, String styleClass) {
@@ -184,6 +440,10 @@ public class EmployeeAttendanceController {
         label.getStyleClass().addAll("badge", styleClass);
         label.setMinWidth(Label.USE_PREF_SIZE);
         return label;
+    }
+
+    private static void fitHeight(TableView<?> table, int rowCount) {
+        table.setPrefHeight(Math.min(MAX_TABLE_HEIGHT, HEADER_HEIGHT + Math.max(rowCount, 1) * ROW_HEIGHT));
     }
 
     // ---- Calendar -----------------------------------------------------------
@@ -263,6 +523,6 @@ public class EmployeeAttendanceController {
         }
     }
 
-    private record ScreenData(EmployeeAttendanceReport report, AttendanceMatrix matrix) {
+    private record ScreenData(EmployeeAttendanceReport report, AttendanceMatrix matrix, AdvanceOverview advances) {
     }
 }

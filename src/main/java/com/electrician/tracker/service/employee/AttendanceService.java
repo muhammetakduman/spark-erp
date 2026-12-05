@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,16 +16,21 @@ import java.util.stream.Collectors;
 
 import com.electrician.tracker.domain.employee.Attendance;
 import com.electrician.tracker.domain.employee.Employee;
+import com.electrician.tracker.domain.employee.EmployeeAdvance;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.dto.common.BulkDeletionResult;
+import com.electrician.tracker.dto.employee.AdvanceOverview;
 import com.electrician.tracker.dto.employee.AttendanceConflict;
 import com.electrician.tracker.dto.employee.AttendanceEntry;
 import com.electrician.tracker.dto.employee.AttendanceMatrix;
 import com.electrician.tracker.dto.employee.AttendancePreview;
 import com.electrician.tracker.dto.employee.AttendanceSaveResult;
+import com.electrician.tracker.dto.employee.EmployeeAdvanceLine;
 import com.electrician.tracker.dto.employee.EmployeeAttendanceReport;
 import com.electrician.tracker.dto.employee.EmployeeJobAttendance;
+import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.repository.employee.AttendanceRepository;
+import com.electrician.tracker.repository.employee.EmployeeAdvanceRepository;
 import com.electrician.tracker.repository.employee.EmployeeRepository;
 import com.electrician.tracker.repository.job.JobRepository;
 import com.electrician.tracker.service.exception.NotFoundException;
@@ -47,14 +53,17 @@ public class AttendanceService {
     private static final long MAX_RANGE_DAYS = 366;
 
     private final AttendanceRepository attendanceRepository;
+    private final EmployeeAdvanceRepository advanceRepository;
     private final JobRepository jobRepository;
     private final EmployeeRepository employeeRepository;
     private final AccessControl accessControl;
     private final FinancialDataMasker masker;
 
-    public AttendanceService(AttendanceRepository attendanceRepository, JobRepository jobRepository,
+    public AttendanceService(AttendanceRepository attendanceRepository,
+            EmployeeAdvanceRepository advanceRepository, JobRepository jobRepository,
             EmployeeRepository employeeRepository, AccessControl accessControl, FinancialDataMasker masker) {
         this.attendanceRepository = attendanceRepository;
+        this.advanceRepository = advanceRepository;
         this.jobRepository = jobRepository;
         this.employeeRepository = employeeRepository;
         this.accessControl = accessControl;
@@ -217,12 +226,10 @@ public class AttendanceService {
     public EmployeeAttendanceReport reportForEmployee(Long employeeId, LocalDate from, LocalDate to) {
         validateRange(from, to);
         List<Attendance> rows = attendanceRepository.findForEmployeeBetween(employeeId, from, to);
-        List<EmployeeJobAttendance> jobs = AttendanceMath.groupBy(rows, Attendance::getJob).entrySet().stream()
-                .map(entry -> toJobAttendance(entry.getKey(), entry.getValue()))
-                .sorted(Comparator.comparing(group -> group.days().get(0).date()))
-                .toList();
-        EmployeeAttendanceReport report = new EmployeeAttendanceReport(jobs, AttendanceMath.dayCount(rows),
-                AttendanceMath.totalWage(rows));
+        List<EmployeeAdvance> advances = advanceRepository.findForEmployeeBetween(employeeId, from, to);
+        EmployeeAttendanceReport report = new EmployeeAttendanceReport(jobsWithAdvances(rows, advances),
+                AttendanceMath.dayCount(rows), AttendanceMath.totalWage(rows),
+                AttendanceMath.totalAdvance(advances), advances.stream().map(AttendanceService::toLine).toList());
         return accessControl.canViewFinancials() ? report : report.withoutWages();
     }
 
@@ -244,9 +251,74 @@ public class AttendanceService {
                         Collectors.toList())));
     }
 
-    private EmployeeJobAttendance toJobAttendance(Job job, List<Attendance> rows) {
+    /**
+     * The jobs he worked on, each carrying what he was handed there, plus a
+     * row for a job where he took money but has not yet worked a day — that
+     * row is the whole point, since it is money out with nothing earned
+     * against it yet. Jobs are ordered by the first thing that happened on
+     * them, worked day or advance.
+     */
+    private List<EmployeeJobAttendance> jobsWithAdvances(List<Attendance> rows, List<EmployeeAdvance> advances) {
+        Map<Job, List<Attendance>> byJob = AttendanceMath.groupBy(rows, Attendance::getJob);
+        Map<Job, BigDecimal> advanceByJob = new LinkedHashMap<>();
+        Map<Job, LocalDate> firstAdvance = new LinkedHashMap<>();
+        for (EmployeeAdvance advance : advances) {
+            advanceByJob.merge(advance.getJob(), advance.getAmount(), BigDecimal::add);
+            firstAdvance.putIfAbsent(advance.getJob(), advance.getAdvanceDate());
+        }
+        List<Dated<EmployeeJobAttendance>> jobs = new ArrayList<>();
+        for (Map.Entry<Job, List<Attendance>> entry : byJob.entrySet()) {
+            Job job = entry.getKey();
+            // workedDays() sorts, the repository rows need not be; take the sorted first day.
+            EmployeeJobAttendance attendance = toJobAttendance(job, entry.getValue(), advanceByJob.get(job));
+            jobs.add(new Dated<>(attendance.days().get(0).date(), attendance));
+        }
+        for (Map.Entry<Job, BigDecimal> entry : advanceByJob.entrySet()) {
+            Job job = entry.getKey();
+            if (!byJob.containsKey(job)) {
+                jobs.add(new Dated<>(firstAdvance.get(job), toJobAttendance(job, List.of(), entry.getValue())));
+            }
+        }
+        return jobs.stream()
+                .sorted(Comparator.comparing(Dated::date, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(Dated::value)
+                .toList();
+    }
+
+    /** A row with the date it should sort by, so the ordering key is carried, not recomputed. */
+    private record Dated<T>(LocalDate date, T value) {
+    }
+
+    private EmployeeJobAttendance toJobAttendance(Job job, List<Attendance> rows, BigDecimal advanceTotal) {
         return new EmployeeJobAttendance(job.getId(), job.getType(), JobLabels.full(job),
-                AttendanceMath.dayCount(rows), AttendanceMath.totalWage(rows), AttendanceMath.workedDays(rows));
+                AttendanceMath.dayCount(rows), AttendanceMath.totalWage(rows), advanceTotal,
+                AttendanceMath.workedDays(rows));
+    }
+
+    /**
+     * Every advance in a date range with the wage it is paid against, for the
+     * "who has had what" tab. Nothing here is a cost: the sums are what was
+     * earned and what has already changed hands.
+     */
+    @Transactional(readOnly = true)
+    public AdvanceOverview advanceOverview(LocalDate from, LocalDate to) {
+        validateRange(from, to);
+        if (!accessControl.canViewFinancials()) {
+            return AdvanceOverview.empty();
+        }
+        List<Attendance> rows = attendanceRepository.findAllBetween(from, to);
+        List<EmployeeAdvance> advances = advanceRepository.findAllBetween(from, to);
+        List<EmployeeWageSummary> employees = AttendanceMath.summarizeByEmployee(rows, advances).stream()
+                .filter(summary -> summary.advanceTotal() != null || summary.dayCount().signum() > 0)
+                .toList();
+        return new AdvanceOverview(employees, advances.stream().map(AttendanceService::toLine).toList(),
+                AttendanceMath.totalWage(rows), AttendanceMath.totalAdvance(advances));
+    }
+
+    private static EmployeeAdvanceLine toLine(EmployeeAdvance advance) {
+        return new EmployeeAdvanceLine(advance.getId(), advance.getAdvanceDate(), advance.getJob().getId(),
+                JobLabels.full(advance.getJob()), advance.getEmployee().getId(), advance.getEmployee().getName(),
+                advance.getAmount(), advance.getNote());
     }
 
     private Map<Long, Employee> loadEmployees(List<AttendanceEntry> entries) {

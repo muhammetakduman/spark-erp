@@ -62,7 +62,7 @@ public final class StatBoxes {
     }
 
     /** Title and figure only; everything else is behind the "i". */
-    private static VBox compactBox(String title, String value, FigureBreakdown breakdown) {
+    public static VBox compactBox(String title, String value, FigureBreakdown breakdown) {
         Label titleLabel = new Label(title);
         titleLabel.getStyleClass().add("stat-title");
         Label valueLabel = new Label(value);
@@ -94,7 +94,15 @@ public final class StatBoxes {
      * stranded on a line of its own.
      */
     public static GridPane jobRow(JobSummary summary) {
-        List<VBox> boxes = jobBoxes(summary);
+        return row(jobBoxes(summary));
+    }
+
+    /**
+     * Any set of boxes laid out as that band: across the window while there is
+     * room, folding into even rows when there is not. Built for a job's
+     * figures and used by any screen that has a handful of totals to show.
+     */
+    public static GridPane row(List<VBox> boxes) {
         GridPane row = new GridPane();
         row.getStyleClass().add("stat-row");
         row.setHgap(ROW_SPACING);

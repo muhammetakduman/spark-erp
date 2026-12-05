@@ -29,6 +29,15 @@ public interface EmployeeAdvanceRepository extends JpaRepository<EmployeeAdvance
     List<EmployeeAdvance> findForEmployeeBetween(@Param("employeeId") Long employeeId,
             @Param("from") LocalDate from, @Param("to") LocalDate to);
 
+    /** Every advance in a date range, for the "who got what" screen; one query. */
+    @Query("select a from EmployeeAdvance a "
+            + "join fetch a.employee "
+            + "join fetch a.job j "
+            + "join fetch j.customer "
+            + "where a.advanceDate between :from and :to "
+            + "order by a.advanceDate, a.id")
+    List<EmployeeAdvance> findAllBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
     long countByEmployeeId(Long employeeId);
 
     long countByJobIdIn(Collection<Long> jobIds);
