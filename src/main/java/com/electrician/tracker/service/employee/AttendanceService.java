@@ -7,7 +7,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -227,7 +226,11 @@ public class AttendanceService {
         validateRange(from, to);
         List<Attendance> rows = attendanceRepository.findForEmployeeBetween(employeeId, from, to);
         List<EmployeeAdvance> advances = advanceRepository.findForEmployeeBetween(employeeId, from, to);
-        EmployeeAttendanceReport report = new EmployeeAttendanceReport(jobsWithAdvances(rows, advances),
+        List<EmployeeJobAttendance> jobs = AttendanceMath.groupBy(rows, Attendance::getJob).entrySet().stream()
+                .map(entry -> toJobAttendance(entry.getKey(), entry.getValue()))
+                .sorted(Comparator.comparing(group -> group.days().get(0).date()))
+                .toList();
+        EmployeeAttendanceReport report = new EmployeeAttendanceReport(jobs,
                 AttendanceMath.dayCount(rows), AttendanceMath.totalWage(rows),
                 AttendanceMath.totalAdvance(advances), advances.stream().map(AttendanceService::toLine).toList());
         return accessControl.canViewFinancials() ? report : report.withoutWages();
@@ -251,48 +254,9 @@ public class AttendanceService {
                         Collectors.toList())));
     }
 
-    /**
-     * The jobs he worked on, each carrying what he was handed there, plus a
-     * row for a job where he took money but has not yet worked a day — that
-     * row is the whole point, since it is money out with nothing earned
-     * against it yet. Jobs are ordered by the first thing that happened on
-     * them, worked day or advance.
-     */
-    private List<EmployeeJobAttendance> jobsWithAdvances(List<Attendance> rows, List<EmployeeAdvance> advances) {
-        Map<Job, List<Attendance>> byJob = AttendanceMath.groupBy(rows, Attendance::getJob);
-        Map<Job, BigDecimal> advanceByJob = new LinkedHashMap<>();
-        Map<Job, LocalDate> firstAdvance = new LinkedHashMap<>();
-        for (EmployeeAdvance advance : advances) {
-            advanceByJob.merge(advance.getJob(), advance.getAmount(), BigDecimal::add);
-            firstAdvance.putIfAbsent(advance.getJob(), advance.getAdvanceDate());
-        }
-        List<Dated<EmployeeJobAttendance>> jobs = new ArrayList<>();
-        for (Map.Entry<Job, List<Attendance>> entry : byJob.entrySet()) {
-            Job job = entry.getKey();
-            // workedDays() sorts, the repository rows need not be; take the sorted first day.
-            EmployeeJobAttendance attendance = toJobAttendance(job, entry.getValue(), advanceByJob.get(job));
-            jobs.add(new Dated<>(attendance.days().get(0).date(), attendance));
-        }
-        for (Map.Entry<Job, BigDecimal> entry : advanceByJob.entrySet()) {
-            Job job = entry.getKey();
-            if (!byJob.containsKey(job)) {
-                jobs.add(new Dated<>(firstAdvance.get(job), toJobAttendance(job, List.of(), entry.getValue())));
-            }
-        }
-        return jobs.stream()
-                .sorted(Comparator.comparing(Dated::date, Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(Dated::value)
-                .toList();
-    }
-
-    /** A row with the date it should sort by, so the ordering key is carried, not recomputed. */
-    private record Dated<T>(LocalDate date, T value) {
-    }
-
-    private EmployeeJobAttendance toJobAttendance(Job job, List<Attendance> rows, BigDecimal advanceTotal) {
+    private EmployeeJobAttendance toJobAttendance(Job job, List<Attendance> rows) {
         return new EmployeeJobAttendance(job.getId(), job.getType(), JobLabels.full(job),
-                AttendanceMath.dayCount(rows), AttendanceMath.totalWage(rows), advanceTotal,
-                AttendanceMath.workedDays(rows));
+                AttendanceMath.dayCount(rows), AttendanceMath.totalWage(rows), AttendanceMath.workedDays(rows));
     }
 
     /**
@@ -316,8 +280,8 @@ public class AttendanceService {
     }
 
     private static EmployeeAdvanceLine toLine(EmployeeAdvance advance) {
-        return new EmployeeAdvanceLine(advance.getId(), advance.getAdvanceDate(), advance.getJob().getId(),
-                JobLabels.full(advance.getJob()), advance.getEmployee().getId(), advance.getEmployee().getName(),
+        return new EmployeeAdvanceLine(advance.getId(), advance.getAdvanceDate(),
+                advance.getEmployee().getId(), advance.getEmployee().getName(),
                 advance.getAmount(), advance.getNote());
     }
 

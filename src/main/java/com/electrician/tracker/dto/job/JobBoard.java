@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 
 import com.electrician.tracker.domain.employee.Attendance;
-import com.electrician.tracker.domain.employee.EmployeeAdvance;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.domain.material.MaterialItem;
 import com.electrician.tracker.domain.job.Payment;
@@ -20,7 +19,6 @@ public record JobBoard(
         Map<Long, JobSummary> summaries,
         Map<Long, List<MaterialItem>> materialsByJob,
         Map<Long, List<Attendance>> attendancesByJob,
-        Map<Long, List<EmployeeAdvance>> advancesByJob,
         Map<Long, List<Payment>> paymentsByJob) {
 
     public List<MaterialItem> materialsFor(Long jobId) {
@@ -31,9 +29,6 @@ public record JobBoard(
         return attendancesByJob.getOrDefault(jobId, List.of());
     }
 
-    public List<EmployeeAdvance> advancesFor(Long jobId) {
-        return advancesByJob.getOrDefault(jobId, List.of());
-    }
 
     public List<Payment> paymentsFor(Long jobId) {
         return paymentsByJob.getOrDefault(jobId, List.of());
@@ -49,7 +44,6 @@ public record JobBoard(
                 replaced(summaries, jobId, detail.summary()),
                 replaced(materialsByJob, jobId, detail.materials()),
                 replaced(attendancesByJob, jobId, detail.attendances()),
-                replaced(advancesByJob, jobId, detail.advances()),
                 replaced(paymentsByJob, jobId, detail.payments()));
     }
 

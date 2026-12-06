@@ -17,11 +17,15 @@ import com.electrician.tracker.dto.employee.EmployeeAttendanceReport;
 import com.electrician.tracker.dto.employee.EmployeeJobAttendance;
 import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.service.employee.AttendanceService;
+import com.electrician.tracker.service.employee.EmployeeAdvanceService;
 import com.electrician.tracker.service.employee.EmployeeService;
 import com.electrician.tracker.service.report.ReportService;
 import com.electrician.tracker.service.user.AccessControl;
+import com.electrician.tracker.ui.util.dialog.DeleteConfirmation;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
+import com.electrician.tracker.ui.util.dialog.ModalStageOpener;
 import com.electrician.tracker.ui.util.format.Bicimlendirici;
+import com.electrician.tracker.ui.util.navigation.ViewPaths;
 import com.electrician.tracker.ui.util.table.TableSorting;
 import com.electrician.tracker.ui.util.theme.TouchMetrics;
 import com.electrician.tracker.ui.util.task.TaskRunner;
@@ -77,13 +81,20 @@ public class EmployeeAttendanceController {
     private static final double HEADER_HEIGHT = 42;
     private static final double MAX_TABLE_HEIGHT = 420;
     private static final double JOB_COLUMN_WIDTH = 280;
-    private static final double NOTE_COLUMN_WIDTH = 220;
+    private static final double NAME_COLUMN_WIDTH = 200;
+    private static final double NOTE_COLUMN_WIDTH = 260;
+    private static final double DATE_COLUMN_WIDTH = 110;
+    private static final double DAYS_COLUMN_WIDTH = 90;
+    /** Six figures and a currency symbol do not fit JavaFX's 80-pixel default. */
+    private static final double MONEY_COLUMN_WIDTH = 130;
     private static final double BADGE_SPACING = 8;
 
     private final AttendanceService attendanceService;
+    private final EmployeeAdvanceService advanceService;
     private final EmployeeService employeeService;
     private final ReportService reportService;
     private final AccessControl accessControl;
+    private final ModalStageOpener modalStageOpener;
     private final TaskRunner taskRunner;
 
     @FXML
@@ -114,17 +125,26 @@ public class EmployeeAttendanceController {
     private TableView<EmployeeWageSummary> advanceEmployeeTable;
     @FXML
     private TableView<EmployeeAdvanceLine> advanceTable;
+    @FXML
+    private javafx.scene.control.Button deleteAdvanceButton;
 
-    public EmployeeAttendanceController(AttendanceService attendanceService, EmployeeService employeeService,
-            ReportService reportService, AccessControl accessControl, TaskRunner taskRunner) {
+    public EmployeeAttendanceController(AttendanceService attendanceService,
+            EmployeeAdvanceService advanceService, EmployeeService employeeService,
+            ReportService reportService, AccessControl accessControl, ModalStageOpener modalStageOpener,
+            TaskRunner taskRunner) {
         this.attendanceService = attendanceService;
+        this.advanceService = advanceService;
         this.employeeService = employeeService;
         this.reportService = reportService;
         this.accessControl = accessControl;
+        this.modalStageOpener = modalStageOpener;
         this.taskRunner = taskRunner;
     }
 
     /** Pre-selects an employee, e.g. when opened from the employee list. */
+    /** The range totals last loaded, so the dialog can say where a man stands. */
+    private AdvanceOverview lastOverview = AdvanceOverview.empty();
+
     public void selectEmployee(Long employeeId) {
         employeeComboBox.getItems().stream()
                 .filter(e -> e.getId().equals(employeeId))
@@ -265,18 +285,14 @@ public class EmployeeAttendanceController {
         TableColumn<EmployeeJobAttendance, BigDecimal> days =
                 new TableColumn<>(DialogUtil.message("attendance.field.dayCount"));
         TableSorting.number(days, EmployeeJobAttendance::dayCount, Bicimlendirici::days);
+        days.setPrefWidth(DAYS_COLUMN_WIDTH);
         columns.addAll(List.of(job, days));
         if (accessControl.canViewFinancials()) {
             TableColumn<EmployeeJobAttendance, BigDecimal> earned =
                     new TableColumn<>(DialogUtil.message("employeeAttendance.stat.earned"));
             TableSorting.money(earned, EmployeeJobAttendance::totalWage);
-            TableColumn<EmployeeJobAttendance, BigDecimal> advance =
-                    new TableColumn<>(DialogUtil.message("attendance.field.advance"));
-            TableSorting.money(advance, EmployeeJobAttendance::advanceTotal);
-            TableColumn<EmployeeJobAttendance, BigDecimal> remaining =
-                    new TableColumn<>(DialogUtil.message("attendance.field.remainingPayment"));
-            TableSorting.money(remaining, EmployeeJobAttendance::remainingPayment);
-            columns.addAll(List.of(earned, advance, remaining));
+            earned.setPrefWidth(MONEY_COLUMN_WIDTH);
+            columns.add(earned);
         }
         TableColumn<EmployeeJobAttendance, String> worked =
                 new TableColumn<>(DialogUtil.message("attendance.field.workedDays"));
@@ -286,16 +302,6 @@ public class EmployeeAttendanceController {
         TouchMetrics.hideSecondaryOnTouch(worked);
         jobTable.getColumns().setAll(columns);
         jobTable.setPlaceholder(new Label(DialogUtil.message("attendance.empty")));
-        jobTable.setRowFactory(ignored -> new javafx.scene.control.TableRow<>() {
-            @Override
-            protected void updateItem(EmployeeJobAttendance item, boolean empty) {
-                super.updateItem(item, empty);
-                getStyleClass().remove("table-row-due");
-                if (!empty && item != null && item.isAdvancedPastEarnings()) {
-                    getStyleClass().add("table-row-due");
-                }
-            }
-        });
     }
 
     /** "ŞANTİYE  Çamlık İnşaat – A Blok", or the advance-only badge when he has no days there. */
@@ -316,10 +322,6 @@ public class EmployeeAttendanceController {
             Label name = new Label(item.jobLabel());
             HBox row = new HBox(BADGE_SPACING, badge, name);
             row.setAlignment(Pos.CENTER_LEFT);
-            if (item.isAdvanceOnly()) {
-                row.getChildren().add(badge(DialogUtil.message("employeeAttendance.badge.advanceOnly"),
-                        "badge-warning"));
-            }
             setGraphic(row);
             setText(null);
         }
@@ -328,6 +330,7 @@ public class EmployeeAttendanceController {
     // ---- Advances across every job -----------------------------------------
 
     private void showAdvances(AdvanceOverview overview) {
+        lastOverview = overview;
         replaceRow(advanceStatHolder, advanceBoxes(overview));
         advanceEmployeeTable.getItems().setAll(overview.employees());
         fitHeight(advanceEmployeeTable, overview.employees().size());
@@ -371,18 +374,22 @@ public class EmployeeAttendanceController {
                 new TableColumn<>(DialogUtil.message("attendance.field.employee"));
         TableSorting.text(person, s -> s.employeeName()
                 + (s.master() ? " (" + DialogUtil.message("employee.field.master") + ")" : ""));
-        person.setPrefWidth(JOB_COLUMN_WIDTH);
+        person.setPrefWidth(NAME_COLUMN_WIDTH);
         TableColumn<EmployeeWageSummary, BigDecimal> personDays =
                 new TableColumn<>(DialogUtil.message("attendance.field.dayCount"));
         TableSorting.number(personDays, EmployeeWageSummary::dayCount, Bicimlendirici::days);
+        personDays.setPrefWidth(DAYS_COLUMN_WIDTH);
         TableColumn<EmployeeWageSummary, BigDecimal> personEarned =
                 new TableColumn<>(DialogUtil.message("employeeAttendance.stat.earned"));
+        personEarned.setPrefWidth(MONEY_COLUMN_WIDTH);
         TableSorting.money(personEarned, EmployeeWageSummary::totalWage);
         TableColumn<EmployeeWageSummary, BigDecimal> personAdvance =
                 new TableColumn<>(DialogUtil.message("attendance.field.advance"));
+        personAdvance.setPrefWidth(MONEY_COLUMN_WIDTH);
         TableSorting.money(personAdvance, EmployeeWageSummary::advanceTotal);
         TableColumn<EmployeeWageSummary, BigDecimal> personRemaining =
                 new TableColumn<>(DialogUtil.message("attendance.field.remainingPayment"));
+        personRemaining.setPrefWidth(MONEY_COLUMN_WIDTH);
         TableSorting.money(personRemaining, EmployeeWageSummary::remainingPayment);
         advanceEmployeeTable.getColumns().setAll(List.of(person, personDays, personEarned, personAdvance,
                 personRemaining));
@@ -401,23 +408,85 @@ public class EmployeeAttendanceController {
         TableColumn<EmployeeAdvanceLine, LocalDate> date =
                 new TableColumn<>(DialogUtil.message("advance.field.date"));
         TableSorting.date(date, EmployeeAdvanceLine::date);
+        date.setPrefWidth(DATE_COLUMN_WIDTH);
         TableColumn<EmployeeAdvanceLine, String> who =
                 new TableColumn<>(DialogUtil.message("advance.field.employee"));
         TableSorting.text(who, EmployeeAdvanceLine::employeeName);
-        TableColumn<EmployeeAdvanceLine, String> where =
-                new TableColumn<>(DialogUtil.message("advance.field.job"));
-        TableSorting.text(where, EmployeeAdvanceLine::jobLabel);
-        where.setPrefWidth(JOB_COLUMN_WIDTH);
+        who.setPrefWidth(NAME_COLUMN_WIDTH);
         TableColumn<EmployeeAdvanceLine, BigDecimal> amount =
                 new TableColumn<>(DialogUtil.message("advance.field.amount"));
         TableSorting.money(amount, EmployeeAdvanceLine::amount);
+        amount.setPrefWidth(MONEY_COLUMN_WIDTH);
         TableColumn<EmployeeAdvanceLine, String> note =
                 new TableColumn<>(DialogUtil.message("advance.field.note"));
         TableSorting.text(note, EmployeeAdvanceLine::note);
         note.setPrefWidth(NOTE_COLUMN_WIDTH);
-        advanceTable.getColumns().setAll(List.of(date, who, where, amount, note));
+        advanceTable.getColumns().setAll(List.of(date, who, amount, note));
         advanceTable.setPlaceholder(new Label(DialogUtil.message("advance.empty.range")));
         advanceTable.setTooltip(new Tooltip(DialogUtil.message("advance.rows.tooltip")));
+        advanceTable.setRowFactory(ignored -> {
+            javafx.scene.control.TableRow<EmployeeAdvanceLine> row = new javafx.scene.control.TableRow<>();
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && !row.isEmpty()) {
+                    editAdvance(row.getItem());
+                }
+            });
+            return row;
+        });
+        deleteAdvanceButton.setVisible(accessControl.isAdmin());
+        deleteAdvanceButton.setManaged(accessControl.isAdmin());
+    }
+
+    // ---- Giving, changing and taking back an advance ------------------------
+
+    @FXML
+    private void onAddAdvance() {
+        AdvanceDialogController controller = modalStageOpener.openAndWait(ViewPaths.ADVANCE_DIALOG,
+                "advance.dialog.new", tabPane.getScene().getWindow(),
+                c -> c.setContext(lastOverview.employees()));
+        if (controller.isSaved()) {
+            refresh();
+        }
+    }
+
+    @FXML
+    private void onEditAdvance() {
+        EmployeeAdvanceLine selected = advanceTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            DialogUtil.showErrorMessage("error.selection.required");
+            return;
+        }
+        editAdvance(selected);
+    }
+
+    private void editAdvance(EmployeeAdvanceLine line) {
+        AdvanceDialogController controller = modalStageOpener.openAndWait(ViewPaths.ADVANCE_DIALOG,
+                "advance.dialog.edit", tabPane.getScene().getWindow(),
+                c -> c.editExisting(line, lastOverview.employees()));
+        if (controller.isSaved()) {
+            refresh();
+        }
+    }
+
+    @FXML
+    private void onDeleteAdvance() {
+        EmployeeAdvanceLine selected = advanceTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            DialogUtil.showErrorMessage("error.selection.required");
+            return;
+        }
+        String description = DialogUtil.message("delete.single.advance", selected.employeeName(),
+                Bicimlendirici.date(selected.date()), Bicimlendirici.money(selected.amount()));
+        if (!DeleteConfirmation.confirmSingle(description)) {
+            return;
+        }
+        try {
+            advanceService.delete(selected.id());
+        } catch (RuntimeException ex) {
+            DialogUtil.showError(ex);
+            return;
+        }
+        refresh();
     }
 
     // ---- Shared -------------------------------------------------------------

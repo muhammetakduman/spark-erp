@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Optional;
 
 import com.electrician.tracker.domain.customer.Customer;
-import com.electrician.tracker.domain.employee.EmployeeAdvance;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.domain.job.JobStatus;
 import com.electrician.tracker.domain.job.Payment;
@@ -15,7 +14,6 @@ import com.electrician.tracker.dto.job.JobDetail;
 import com.electrician.tracker.dto.job.JobSummary;
 import com.electrician.tracker.dto.quote.QuoteLink;
 import com.electrician.tracker.service.employee.AttendanceService;
-import com.electrician.tracker.service.employee.EmployeeAdvanceService;
 import com.electrician.tracker.service.job.JobService;
 import com.electrician.tracker.service.job.JobSummaryService;
 import com.electrician.tracker.service.job.PaymentService;
@@ -24,7 +22,6 @@ import com.electrician.tracker.service.quote.QuoteService;
 import com.electrician.tracker.service.report.ReportService;
 import com.electrician.tracker.service.user.AccessControl;
 import com.electrician.tracker.ui.controller.dailyjob.DailyJobFormController;
-import com.electrician.tracker.ui.controller.employee.AdvanceDialogController;
 import com.electrician.tracker.ui.controller.employee.AttendanceEntryController;
 import com.electrician.tracker.ui.controller.quote.QuoteFormController;
 import com.electrician.tracker.ui.util.dialog.DeleteConfirmation;
@@ -116,7 +113,7 @@ public class SiteDetailController {
 
     public SiteDetailController(JobSummaryService jobSummaryService, JobService jobService,
             ReportService reportService, QuoteService quoteService, AttendanceService attendanceService,
-            EmployeeAdvanceService advanceService, MaterialService materialService, PaymentService paymentService,
+            MaterialService materialService, PaymentService paymentService,
             AccessControl accessControl, ModalStageOpener modalStageOpener, TaskRunner taskRunner,
             PendingJobsBadge pendingJobsBadge, JobNavigator jobNavigator) {
         this.jobSummaryService = jobSummaryService;
@@ -128,8 +125,7 @@ public class SiteDetailController {
         this.taskRunner = taskRunner;
         this.pendingJobsBadge = pendingJobsBadge;
         this.jobNavigator = jobNavigator;
-        this.jobAttendancePane = new JobAttendancePane(attendanceService, advanceService, accessControl,
-                ignored -> refresh(), this::openAdvanceDialog, this::openEditAdvanceDialog);
+        this.jobAttendancePane = new JobAttendancePane(attendanceService, accessControl, ignored -> refresh());
         this.jobMaterialPane = new JobMaterialPane(materialService, accessControl, ignored -> refresh(),
                 this::openEditMaterialDialog);
         this.jobPaymentPane = new JobPaymentPane(paymentService, ignored -> refresh(), this::openEditPaymentDialog);
@@ -301,7 +297,7 @@ public class SiteDetailController {
                 new Tab(DialogUtil.message("jobDetail.tab.materials.title", materials.size()),
                         jobMaterialPane.build(job.getId(), materials)),
                 new Tab(JobAttendancePane.tabTitle(summary),
-                        jobAttendancePane.build(job, summary, detail.attendances(), detail.advances())));
+                        jobAttendancePane.build(summary, detail.attendances())));
         if (accessControl.canViewFinancials()) {
             List<Payment> payments = detail.payments();
             tabs.getTabs().add(new Tab(DialogUtil.message("jobDetail.tab.payments.title", payments.size()),
@@ -367,24 +363,6 @@ public class SiteDetailController {
     private void openAttendanceDialog(Job job) {
         AttendanceEntryController controller = modalStageOpener.openAndWait(ViewPaths.ATTENDANCE_DIALOG,
                 "jobDetail.dialog.addAttendance", window(), c -> c.setJob(job));
-        if (controller.isSaved()) {
-            refresh();
-        }
-    }
-
-    private void openAdvanceDialog(Job job) {
-        AdvanceDialogController controller = modalStageOpener.openAndWait(ViewPaths.ADVANCE_DIALOG,
-                "advance.dialog.new", window(),
-                c -> c.setJob(job, detail.summary().employeeWageSummaries()));
-        if (controller.isSaved()) {
-            refresh();
-        }
-    }
-
-    private void openEditAdvanceDialog(Job job, EmployeeAdvance advance) {
-        AdvanceDialogController controller = modalStageOpener.openAndWait(ViewPaths.ADVANCE_DIALOG,
-                "advance.dialog.edit", window(),
-                c -> c.editExisting(advance, detail.summary().employeeWageSummaries()));
         if (controller.isSaved()) {
             refresh();
         }

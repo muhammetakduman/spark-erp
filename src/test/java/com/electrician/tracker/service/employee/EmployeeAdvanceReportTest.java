@@ -71,8 +71,8 @@ class EmployeeAdvanceReportTest {
         return new Attendance(job, who, LocalDate.of(2026, 9, dayOfMonth), new BigDecimal(wage));
     }
 
-    private EmployeeAdvance advance(Job job, Employee who, int dayOfMonth, String amount) {
-        return new EmployeeAdvance(job, who, LocalDate.of(2026, 9, dayOfMonth), new BigDecimal(amount), null);
+    private EmployeeAdvance advance(Employee who, int dayOfMonth, String amount) {
+        return new EmployeeAdvance(who, LocalDate.of(2026, 9, dayOfMonth), new BigDecimal(amount), null);
     }
 
     private EmployeeAttendanceReport reportWith(List<Attendance> days, List<EmployeeAdvance> advances,
@@ -87,38 +87,31 @@ class EmployeeAdvanceReportTest {
         EmployeeAttendanceReport report = reportWith(
                 List.of(day(villa, mehmet, 2, "2000"), day(villa, mehmet, 3, "2000"),
                         day(dukkan, mehmet, 10, "2000")),
-                List.of(advance(villa, mehmet, 4, "2500")), admin());
+                List.of(advance(mehmet, 4, "2500")), admin());
 
         assertThat(report.totalWage()).isEqualByComparingTo("6000.00");
         assertThat(report.advanceTotal()).isEqualByComparingTo("2500.00");
         assertThat(report.remainingPayment()).isEqualByComparingTo("3500.00");
         assertThat(report.isAdvancedPastEarnings()).isFalse();
         assertThat(report.advances()).hasSize(1);
-        assertThat(report.advances().get(0).jobLabel()).contains("Villa");
+        assertThat(report.advances().get(0).employeeName()).isEqualTo("Mehmet Usta");
 
-        // The advance belongs to the Villa line, not to the Dükkan line.
-        EmployeeJobAttendance villaLine = jobNamed(report, "Villa");
-        EmployeeJobAttendance dukkanLine = jobNamed(report, "Dükkan");
-        assertThat(villaLine.totalWage()).isEqualByComparingTo("4000.00");
-        assertThat(villaLine.advanceTotal()).isEqualByComparingTo("2500.00");
-        assertThat(villaLine.remainingPayment()).isEqualByComparingTo("1500.00");
-        assertThat(dukkanLine.advanceTotal()).isNull();
-        assertThat(dukkanLine.remainingPayment()).isEqualByComparingTo("2000.00");
+        // The jobs say what each earned and nothing about the advance: it was
+        // handed to the man, and no job can claim a share of it.
+        assertThat(jobNamed(report, "Villa").totalWage()).isEqualByComparingTo("4000.00");
+        assertThat(jobNamed(report, "Dükkan").totalWage()).isEqualByComparingTo("2000.00");
     }
 
     @Test
-    void aJobWhereHeTookMoneyButWorkedNoDaysStillAppears() {
+    void anAdvanceBiggerThanTheWeekLeavesHimOwingItBack() {
         EmployeeAttendanceReport report = reportWith(
                 List.of(day(villa, mehmet, 2, "2000")),
-                List.of(advance(dukkan, mehmet, 20, "3000")), admin());
+                List.of(advance(mehmet, 20, "3000")), admin());
 
-        EmployeeJobAttendance dukkanLine = jobNamed(report, "Dükkan");
-        assertThat(dukkanLine.isAdvanceOnly()).isTrue();
-        assertThat(dukkanLine.dayCount()).isEqualByComparingTo("0");
-        assertThat(dukkanLine.advanceTotal()).isEqualByComparingTo("3000.00");
-        assertThat(dukkanLine.remainingPayment()).isEqualByComparingTo("-3000.00");
-        assertThat(dukkanLine.isAdvancedPastEarnings()).isTrue();
-        // Money out with nothing earned against it is money he owes back.
+        // One job worked, and the advance sits above the whole range, not on it.
+        assertThat(report.jobs()).hasSize(1);
+        assertThat(report.totalWage()).isEqualByComparingTo("2000.00");
+        assertThat(report.advanceTotal()).isEqualByComparingTo("3000.00");
         assertThat(report.remainingPayment()).isEqualByComparingTo("-1000.00");
         assertThat(report.isAdvancedPastEarnings()).isTrue();
     }
@@ -127,7 +120,7 @@ class EmployeeAdvanceReportTest {
     void recordingAnAdvanceDoesNotChangeWhatHeEarned() {
         List<Attendance> days = List.of(day(villa, mehmet, 2, "2000"), day(villa, mehmet, 3, "2000"));
         EmployeeAttendanceReport without = reportWith(days, List.of(), admin());
-        EmployeeAttendanceReport with = reportWith(days, List.of(advance(villa, mehmet, 3, "1500")), admin());
+        EmployeeAttendanceReport with = reportWith(days, List.of(advance(mehmet, 3, "1500")), admin());
 
         assertThat(with.totalWage()).isEqualByComparingTo(without.totalWage());
         assertThat(with.dayCount()).isEqualByComparingTo(without.dayCount());
@@ -136,22 +129,21 @@ class EmployeeAdvanceReportTest {
     }
 
     @Test
-    void jobsAreOrderedByTheFirstThingThatHappenedOnThem() {
-        // Villa worked on the 20th; the Dükkan advance was handed over on the 5th.
+    void recordingAnAdvanceAddsNoJobToTheList() {
         EmployeeAttendanceReport report = reportWith(
                 List.of(day(villa, mehmet, 20, "2000")),
-                List.of(advance(dukkan, mehmet, 5, "1000")), admin());
+                List.of(advance(mehmet, 5, "1000")), admin());
 
-        assertThat(report.jobs()).extracting(EmployeeJobAttendance::jobLabel)
-                .satisfiesExactly(first -> assertThat(first).contains("Dükkan"),
-                        second -> assertThat(second).contains("Villa"));
+        // An advance is not work; it cannot put a job on the sheet.
+        assertThat(report.jobs()).hasSize(1);
+        assertThat(report.jobs().get(0).jobLabel()).contains("Villa");
     }
 
     @Test
     void aManagerSeesTheDaysButNeitherTheWagesNorTheAdvances() {
         EmployeeAttendanceReport report = reportWith(
                 List.of(day(villa, mehmet, 2, "2000")),
-                List.of(advance(villa, mehmet, 3, "1500")), serviceFor(TestAccess.manager()));
+                List.of(advance(mehmet, 3, "1500")), serviceFor(TestAccess.manager()));
 
         assertThat(report.dayCount()).isEqualByComparingTo("1");
         assertThat(report.totalWage()).isNull();
@@ -159,7 +151,7 @@ class EmployeeAdvanceReportTest {
         assertThat(report.remainingPayment()).isNull();
         assertThat(report.advances()).isEmpty();
         assertThat(report.hasAdvances()).isFalse();
-        assertThat(jobNamed(report, "Villa").advanceTotal()).isNull();
+        assertThat(jobNamed(report, "Villa").totalWage()).isNull();
     }
 
     @Test
@@ -167,7 +159,7 @@ class EmployeeAdvanceReportTest {
         when(attendanceRepository.findAllBetween(FROM, TO))
                 .thenReturn(List.of(day(villa, mehmet, 2, "2000"), day(villa, mehmet, 3, "2000")));
         when(advanceRepository.findAllBetween(FROM, TO))
-                .thenReturn(List.of(advance(villa, mehmet, 4, "1000"), advance(dukkan, ali, 6, "1800")));
+                .thenReturn(List.of(advance(mehmet, 4, "1000"), advance(ali, 6, "1800")));
 
         AdvanceOverview overview = admin().advanceOverview(FROM, TO);
 

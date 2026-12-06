@@ -3,8 +3,6 @@ package com.electrician.tracker.domain.employee;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-import com.electrician.tracker.domain.job.Job;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -16,13 +14,19 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 /**
- * Money handed to a worker before payday, recorded against the site he was on.
+ * Money handed to a worker before payday.
  *
- * <p>It is not a cost in its own right. What the labour costs is what the
- * attendance sheet says was earned; an advance is part of that sum paid early,
- * so counting it as well would charge the site twice for the same day. What it
- * does answer is what is still owed to the man, which the attendance sheet
- * alone cannot say.
+ * <p>It belongs to the man, not to a site. He is paid for his week, and that
+ * week may have been spent on three different jobs; whoever counts out the
+ * cash is not deciding which one it comes out of. Hanging it off a job made
+ * one payment look like three when the week was split, and made a site's
+ * figures claim something they could not know.
+ *
+ * <p>It is not a cost in its own right either. What the labour costs is what
+ * the attendance sheet says was earned; an advance is part of that sum paid
+ * early, so counting it as well would charge for the same day twice. What it
+ * answers is what is still owed to the man, which the attendance sheet alone
+ * cannot say.
  */
 @Entity
 @Table(name = "employee_advance")
@@ -31,10 +35,6 @@ public class EmployeeAdvance {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "job_id", nullable = false)
-    private Job job;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "employee_id", nullable = false)
@@ -51,8 +51,7 @@ public class EmployeeAdvance {
     protected EmployeeAdvance() {
     }
 
-    public EmployeeAdvance(Job job, Employee employee, LocalDate advanceDate, BigDecimal amount, String note) {
-        this.job = job;
+    public EmployeeAdvance(Employee employee, LocalDate advanceDate, BigDecimal amount, String note) {
         this.employee = employee;
         this.advanceDate = advanceDate;
         this.amount = amount;
@@ -61,10 +60,6 @@ public class EmployeeAdvance {
 
     public Long getId() {
         return id;
-    }
-
-    public Job getJob() {
-        return job;
     }
 
     public Employee getEmployee() {

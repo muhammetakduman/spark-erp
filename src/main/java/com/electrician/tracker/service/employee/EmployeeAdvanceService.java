@@ -7,11 +7,9 @@ import java.util.Map;
 
 import com.electrician.tracker.domain.employee.Employee;
 import com.electrician.tracker.domain.employee.EmployeeAdvance;
-import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.dto.common.BulkDeletionResult;
 import com.electrician.tracker.repository.employee.EmployeeAdvanceRepository;
 import com.electrician.tracker.repository.employee.EmployeeRepository;
-import com.electrician.tracker.repository.job.JobRepository;
 import com.electrician.tracker.service.common.BulkDeletions;
 import com.electrician.tracker.service.exception.NotFoundException;
 import com.electrician.tracker.service.exception.ValidationException;
@@ -36,25 +34,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class EmployeeAdvanceService {
 
     private final EmployeeAdvanceRepository advanceRepository;
-    private final JobRepository jobRepository;
     private final EmployeeRepository employeeRepository;
     private final AccessControl accessControl;
 
-    public EmployeeAdvanceService(EmployeeAdvanceRepository advanceRepository, JobRepository jobRepository,
+    public EmployeeAdvanceService(EmployeeAdvanceRepository advanceRepository,
             EmployeeRepository employeeRepository, AccessControl accessControl) {
         this.advanceRepository = advanceRepository;
-        this.jobRepository = jobRepository;
         this.employeeRepository = employeeRepository;
         this.accessControl = accessControl;
     }
 
-    @Transactional(readOnly = true)
-    public List<EmployeeAdvance> findForJob(Long jobId) {
-        if (!accessControl.canViewFinancials()) {
-            return List.of();
-        }
-        return advanceRepository.findByJobIdOrderByAdvanceDateAsc(jobId);
-    }
 
     @Transactional(readOnly = true)
     public List<EmployeeAdvance> findForEmployeeBetween(Long employeeId, LocalDate from, LocalDate to) {
@@ -64,14 +53,20 @@ public class EmployeeAdvanceService {
         return advanceRepository.findForEmployeeBetween(employeeId, from, to);
     }
 
+    @Transactional(readOnly = true)
+    public List<EmployeeAdvance> findAllBetween(LocalDate from, LocalDate to) {
+        if (!accessControl.canViewFinancials()) {
+            return List.of();
+        }
+        return advanceRepository.findAllBetween(from, to);
+    }
+
     @Transactional
-    public EmployeeAdvance create(Long jobId, Long employeeId, LocalDate date, BigDecimal amount, String note) {
+    public EmployeeAdvance create(Long employeeId, LocalDate date, BigDecimal amount, String note) {
         requireFinancials();
-        Job job = jobRepository.findById(jobId)
-                .orElseThrow(() -> new NotFoundException("error.job.notFound"));
         Employee employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> new NotFoundException("error.employee.notFound"));
-        return advanceRepository.save(new EmployeeAdvance(job, employee, validDate(date), validAmount(amount),
+        return advanceRepository.save(new EmployeeAdvance(employee, validDate(date), validAmount(amount),
                 blankToNull(note)));
     }
 

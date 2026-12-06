@@ -52,9 +52,6 @@ public class FinancialDataMasker {
         return new JobBoard(board.jobs(), maskSummaries(board.summaries()),
                 maskGrouped(board.materialsByJob(), this::maskMaterials),
                 maskGrouped(board.attendancesByJob(), this::maskAttendances),
-                // An advance is money handed over; a user who may not see
-                // wages may not see those either.
-                Map.of(),
                 Map.of());
     }
 
@@ -63,7 +60,7 @@ public class FinancialDataMasker {
             return detail;
         }
         return new JobDetail(detail.job(), mask(detail.summary()), maskMaterials(detail.materials()),
-                maskAttendances(detail.attendances()), List.of(), List.of());
+                maskAttendances(detail.attendances()), List.of());
     }
 
     public JobSummary mask(JobSummary summary) {

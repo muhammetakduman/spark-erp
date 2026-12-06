@@ -5,8 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import com.electrician.tracker.domain.employee.Employee;
-import com.electrician.tracker.domain.employee.EmployeeAdvance;
-import com.electrician.tracker.domain.job.Job;
+import com.electrician.tracker.dto.employee.EmployeeAdvanceLine;
 import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.service.employee.EmployeeAdvanceService;
 import com.electrician.tracker.service.employee.EmployeeService;
@@ -24,10 +23,15 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 /**
- * "Avans Ver": money handed to a worker on this site before payday.
+ * "Avans Ver": money handed to a worker before payday.
  *
- * <p>While an employee is chosen the dialog says what he is still owed for
- * this site, so the amount is typed against a figure rather than from memory.
+ * <p>No job is asked for, because none is owed one. A man is paid for his
+ * week, and the week may have been spent across three sites; whoever counts
+ * out the cash is not deciding which job it comes out of.
+ *
+ * <p>While an employee is chosen the dialog says what he has earned and taken
+ * so far in the range the screen is showing, so the amount is typed against a
+ * figure rather than from memory.
  */
 @Component
 @Scope("prototype")
@@ -47,7 +51,6 @@ public class AdvanceDialogController {
     @FXML
     private Label owedLabel;
 
-    private Job job;
     private Long editingId;
     private boolean saved;
     private List<EmployeeWageSummary> wageSummaries = List.of();
@@ -57,23 +60,41 @@ public class AdvanceDialogController {
         this.employeeService = employeeService;
     }
 
-    /** The site the advance belongs to, with its per-employee wage totals. */
-    public void setJob(Job job, List<EmployeeWageSummary> wageSummaries) {
-        this.job = job;
+    /**
+     * The per-employee totals the screen is currently showing, used only to
+     * say what each man stands at. Pass an empty list and the dialog simply
+     * says nothing.
+     */
+    public void setContext(List<EmployeeWageSummary> wageSummaries) {
         this.wageSummaries = wageSummaries == null ? List.of() : wageSummaries;
         showOwed();
     }
 
-    /** Edits an advance that was already recorded; the worker cannot be swapped. */
-    public void editExisting(EmployeeAdvance advance, List<EmployeeWageSummary> summaries) {
-        setJob(advance.getJob(), summaries);
-        this.editingId = advance.getId();
-        employeeComboBox.setValue(advance.getEmployee());
+    /**
+     * Edits an advance already recorded; the worker cannot be swapped. Takes
+     * the row the screen is holding rather than the entity, so nothing has to
+     * be re-read and no lazy association is walked off the UI thread.
+     */
+    public void editExisting(EmployeeAdvanceLine line, List<EmployeeWageSummary> summaries) {
+        setContext(summaries);
+        this.editingId = line.id();
+        selectEmployee(line.employeeId());
         employeeComboBox.setDisable(true);
-        datePicker.setValue(advance.getAdvanceDate());
-        amountField.setValue(advance.getAmount());
-        noteField.setText(advance.getNote());
+        datePicker.setValue(line.date());
+        amountField.setValue(line.amount());
+        noteField.setText(line.note());
         showOwed();
+    }
+
+    /** Opens with a worker already chosen, e.g. from a selected row. */
+    public void selectEmployee(Long employeeId) {
+        if (employeeId == null) {
+            return;
+        }
+        employeeComboBox.getItems().stream()
+                .filter(employee -> employeeId.equals(employee.getId()))
+                .findFirst()
+                .ifPresent(employeeComboBox::setValue);
     }
 
     public boolean isSaved() {
@@ -100,7 +121,7 @@ public class AdvanceDialogController {
     }
 
     /**
-     * "Mehmet Usta bu şantiyede 12.000 ₺ hak etti, 4.000 ₺ avans aldı; kalan
+     * "Mehmet Usta bu aralıkta 12.000 ₺ hak etti, 4.000 ₺ avans aldı; kalan
      * 8.000 ₺." Without it the amount would be typed blind.
      */
     private void showOwed() {
@@ -139,7 +160,7 @@ public class AdvanceDialogController {
                 return;
             }
             if (editingId == null) {
-                advanceService.create(job.getId(), employee.getId(), datePicker.getValue(), amountField.getValue(),
+                advanceService.create(employee.getId(), datePicker.getValue(), amountField.getValue(),
                         noteField.getText());
             } else {
                 advanceService.update(editingId, datePicker.getValue(), amountField.getValue(), noteField.getText());

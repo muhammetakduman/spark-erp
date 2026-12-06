@@ -19,9 +19,11 @@ import com.electrician.tracker.service.job.JobSummaryCalculator;
 import org.junit.jupiter.api.Test;
 
 /**
- * What an advance does and — more importantly — what it must not do: it is
- * money paid against wages already earned, so it never becomes a second cost
- * of the site.
+ * What an advance does and — more importantly — what it must not do.
+ *
+ * <p>It is money paid against wages already earned, so it is never a second
+ * cost. And it is handed to a man, not charged to a site, so a site's figures
+ * cannot see it at all.
  */
 class EmployeeAdvanceMathTest {
 
@@ -37,25 +39,22 @@ class EmployeeAdvanceMathTest {
         return job;
     }
 
+    private EmployeeAdvance advance(Employee who, int day, String amount) {
+        return new EmployeeAdvance(who, LocalDate.of(2026, 9, day), new BigDecimal(amount), null);
+    }
+
     @Test
     void anAdvanceIsSubtractedFromWhatTheManIsOwedNotAddedToTheCost() {
         Job job = site();
-        // Three full days at 2.000 = 6.000 earned.
         List<Attendance> attendances = List.of(
                 new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000)),
                 new Attendance(job, master, LocalDate.of(2026, 9, 3), BigDecimal.valueOf(2000)),
                 new Attendance(job, master, LocalDate.of(2026, 9, 4), BigDecimal.valueOf(2000)));
-        List<EmployeeAdvance> advances = List.of(
-                new EmployeeAdvance(job, master, LocalDate.of(2026, 9, 3), BigDecimal.valueOf(2500), null));
 
-        JobSummary summary = calculator.calculate(job, List.of(), attendances, List.of(), advances);
+        List<EmployeeWageSummary> rows =
+                AttendanceMath.summarizeByEmployee(attendances, List.of(advance(master, 3, "2500")));
 
-        // The site still costs what was earned; the advance is part of it, paid early.
-        assertThat(summary.attendanceTotal()).isEqualByComparingTo("6000.00");
-        assertThat(summary.costExcludingVat()).isEqualByComparingTo("6000.00");
-        assertThat(summary.agreedFigureProfit()).isEqualByComparingTo("494000.00");
-
-        EmployeeWageSummary row = summary.employeeWageSummaries().get(0);
+        EmployeeWageSummary row = rows.get(0);
         assertThat(row.totalWage()).isEqualByComparingTo("6000.00");
         assertThat(row.advanceTotal()).isEqualByComparingTo("2500.00");
         assertThat(row.remainingPayment()).isEqualByComparingTo("3500.00");
@@ -63,20 +62,20 @@ class EmployeeAdvanceMathTest {
     }
 
     @Test
-    void theSameProfitWithOrWithoutAdvancesRecorded() {
+    void aSiteNeverSeesAnAdvanceAtAll() {
         Job job = site();
         List<Attendance> attendances = List.of(
                 new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000)));
-        List<EmployeeAdvance> advances = List.of(
-                new EmployeeAdvance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1500), null));
 
-        JobSummary without = calculator.calculate(job, List.of(), attendances, List.of());
-        JobSummary with = calculator.calculate(job, List.of(), attendances, List.of(), advances);
+        JobSummary summary = calculator.calculate(job, List.of(), attendances, List.of());
 
-        // Recording who was handed what cannot move the site's figures.
-        assertThat(with.costExcludingVat()).isEqualByComparingTo(without.costExcludingVat());
-        assertThat(with.profit()).isEqualByComparingTo(without.profit());
-        assertThat(with.agreedFigureProfit()).isEqualByComparingTo(without.agreedFigureProfit());
+        // The site's labour cost is what the sheet says was earned, full stop.
+        assertThat(summary.attendanceTotal()).isEqualByComparingTo("2000.00");
+        assertThat(summary.costExcludingVat()).isEqualByComparingTo("2000.00");
+        assertThat(summary.agreedFigureProfit()).isEqualByComparingTo("498000.00");
+        // And its per-employee rows carry no advance figure, because an
+        // advance belongs to the man rather than to this job.
+        assertThat(summary.employeeWageSummaries().get(0).advanceTotal()).isNull();
     }
 
     @Test
@@ -84,11 +83,9 @@ class EmployeeAdvanceMathTest {
         Job job = site();
         List<Attendance> attendances = List.of(
                 new Attendance(job, helper, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1000)));
-        List<EmployeeAdvance> advances = List.of(
-                new EmployeeAdvance(job, helper, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1800), null));
 
-        JobSummary summary = calculator.calculate(job, List.of(), attendances, List.of(), advances);
-        EmployeeWageSummary row = summary.employeeWageSummaries().get(0);
+        EmployeeWageSummary row = AttendanceMath
+                .summarizeByEmployee(attendances, List.of(advance(helper, 2, "1800"))).get(0);
 
         assertThat(row.remainingPayment()).isEqualByComparingTo("-800.00");
         assertThat(row.isAdvancedPastEarnings()).isTrue();
@@ -96,14 +93,11 @@ class EmployeeAdvanceMathTest {
 
     @Test
     void aManWhoTookAnAdvanceButHasNotWorkedYetStillGetsARow() {
-        Job job = site();
-        List<EmployeeAdvance> advances = List.of(
-                new EmployeeAdvance(job, helper, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1000), null));
+        List<EmployeeWageSummary> rows =
+                AttendanceMath.summarizeByEmployee(List.of(), List.of(advance(helper, 2, "1000")));
 
-        JobSummary summary = calculator.calculate(job, List.of(), List.of(), List.of(), advances);
-
-        assertThat(summary.employeeWageSummaries()).hasSize(1);
-        EmployeeWageSummary row = summary.employeeWageSummaries().get(0);
+        assertThat(rows).hasSize(1);
+        EmployeeWageSummary row = rows.get(0);
         assertThat(row.employeeName()).isEqualTo("Ali Çırak");
         assertThat(row.dayCount()).isEqualByComparingTo("0");
         assertThat(row.advanceTotal()).isEqualByComparingTo("1000.00");
@@ -117,29 +111,23 @@ class EmployeeAdvanceMathTest {
                 new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000)),
                 new Attendance(job, helper, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1000)));
         List<EmployeeAdvance> advances = List.of(
-                new EmployeeAdvance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(500), null),
-                new EmployeeAdvance(job, master, LocalDate.of(2026, 9, 5), BigDecimal.valueOf(700), null),
-                new EmployeeAdvance(job, helper, LocalDate.of(2026, 9, 5), BigDecimal.valueOf(300), null));
+                advance(master, 2, "500"), advance(master, 5, "700"), advance(helper, 5, "300"));
 
-        JobSummary summary = calculator.calculate(job, List.of(), attendances, List.of(), advances);
+        List<EmployeeWageSummary> rows = AttendanceMath.summarizeByEmployee(attendances, advances);
 
         assertThat(AttendanceMath.totalAdvance(advances)).isEqualByComparingTo("1500.00");
-        EmployeeWageSummary ali = byName(summary, "Ali Çırak");
-        EmployeeWageSummary mehmet = byName(summary, "Mehmet Usta");
-        assertThat(mehmet.advanceTotal()).isEqualByComparingTo("1200.00");
-        assertThat(mehmet.remainingPayment()).isEqualByComparingTo("800.00");
-        assertThat(ali.advanceTotal()).isEqualByComparingTo("300.00");
-        assertThat(ali.remainingPayment()).isEqualByComparingTo("700.00");
+        assertThat(byName(rows, "Mehmet Usta").advanceTotal()).isEqualByComparingTo("1200.00");
+        assertThat(byName(rows, "Mehmet Usta").remainingPayment()).isEqualByComparingTo("800.00");
+        assertThat(byName(rows, "Ali Çırak").advanceTotal()).isEqualByComparingTo("300.00");
+        assertThat(byName(rows, "Ali Çırak").remainingPayment()).isEqualByComparingTo("700.00");
     }
 
     @Test
     void anEmployeeWithNoAdvanceIsOwedEverythingHeEarned() {
         Job job = site();
-        List<Attendance> attendances = List.of(
-                new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000)));
-
-        JobSummary summary = calculator.calculate(job, List.of(), attendances, List.of(), List.of());
-        EmployeeWageSummary row = summary.employeeWageSummaries().get(0);
+        EmployeeWageSummary row = AttendanceMath.summarizeByEmployee(
+                List.of(new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000))),
+                List.of()).get(0);
 
         assertThat(row.advanceTotal()).isNull();
         assertThat(row.remainingPayment()).isEqualByComparingTo("2000.00");
@@ -148,13 +136,9 @@ class EmployeeAdvanceMathTest {
     @Test
     void aManagerSeesTheDaysButNeitherTheWageNorTheAdvance() {
         Job job = site();
-        List<Attendance> attendances = List.of(
-                new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000)));
-        List<EmployeeAdvance> advances = List.of(
-                new EmployeeAdvance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(500), null));
-
-        JobSummary summary = calculator.calculate(job, List.of(), attendances, List.of(), advances);
-        EmployeeWageSummary masked = summary.employeeWageSummaries().get(0).withoutWages();
+        EmployeeWageSummary masked = AttendanceMath.summarizeByEmployee(
+                List.of(new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000))),
+                List.of(advance(master, 2, "500"))).get(0).withoutWages();
 
         assertThat(masked.dayCount()).isEqualByComparingTo("1");
         assertThat(masked.totalWage()).isNull();
@@ -162,10 +146,7 @@ class EmployeeAdvanceMathTest {
         assertThat(masked.remainingPayment()).isNull();
     }
 
-    private static EmployeeWageSummary byName(JobSummary summary, String name) {
-        return summary.employeeWageSummaries().stream()
-                .filter(row -> row.employeeName().equals(name))
-                .findFirst()
-                .orElseThrow();
+    private static EmployeeWageSummary byName(List<EmployeeWageSummary> rows, String name) {
+        return rows.stream().filter(row -> row.employeeName().equals(name)).findFirst().orElseThrow();
     }
 }

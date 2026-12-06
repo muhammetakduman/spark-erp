@@ -76,6 +76,14 @@
                         <TableView fx:id="advanceEmployeeTable"/>
                         <Label text="%advance.section.allRows" styleClass="subsection-title"/>
                         <TableView fx:id="advanceTable"/>
+                        <FlowPane hgap="10" vgap="8" styleClass="table-actions">
+                            <Button text="%advance.action.add" onAction="#onAddAdvance"
+                                    styleClass="primary-button,action-add"/>
+                            <Button text="%advance.action.edit" onAction="#onEditAdvance"
+                                    styleClass="action-edit"/>
+                            <Button fx:id="deleteAdvanceButton" text="%advance.action.delete"
+                                    onAction="#onDeleteAdvance" styleClass="danger-button,action-delete"/>
+                        </FlowPane>
                     </VBox>
                 </ScrollPane>
             </Tab>

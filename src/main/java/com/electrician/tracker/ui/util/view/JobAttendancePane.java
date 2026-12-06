@@ -5,17 +5,13 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.electrician.tracker.domain.employee.Attendance;
-import com.electrician.tracker.domain.employee.EmployeeAdvance;
-import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.dto.job.JobSummary;
 import com.electrician.tracker.service.employee.AttendanceMath;
 import com.electrician.tracker.service.employee.AttendanceService;
-import com.electrician.tracker.service.employee.EmployeeAdvanceService;
 import com.electrician.tracker.service.user.AccessControl;
 import com.electrician.tracker.ui.util.dialog.BulkDeleteFlow;
 import com.electrician.tracker.ui.util.dialog.DeleteConfirmation;
@@ -38,15 +34,14 @@ import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 /**
- * Content of a job's "Puantaj" tab: a per-employee summary (most days first),
- * the raw attendance rows (oldest first; editable) and the advances handed
- * out on this site.
+ * Content of a job's "Puantaj" tab: a per-employee summary (most days first)
+ * and the raw attendance rows (oldest first; editable).
  *
- * <p>The summary answers the question the foreman actually has at the end of
- * a week — what is still owed to each man: what he earned, what he has
- * already been handed, and the difference. An advance is not a second cost;
- * the labour costs what the sheet says was earned, and the advance is part of
- * that paid early.
+ * <p>It says who was here and what that earned. What is still owed to a man
+ * is deliberately not here: an advance is handed to him, not charged to a
+ * site, and he may have been paid for a week spent across three of them. That
+ * question belongs to the man, and the Personel Puantajı screen answers it
+ * once for a date range instead of guessing a share per site.
  *
  * <p>Money columns exist only for users who may see money; only an ADMIN gets
  * the delete buttons. Every change goes through its service; the caller
@@ -61,26 +56,15 @@ public final class JobAttendancePane {
     private static final double NOTE_WIDTH = 200;
 
     private final AttendanceService attendanceService;
-    private final EmployeeAdvanceService advanceService;
     private final AccessControl accessControl;
     private final Consumer<Long> onChanged;
-    private final BiConsumer<Job, EmployeeAdvance> onEditAdvance;
-    private final Consumer<Job> onAddAdvance;
 
-    /**
-     * {@code onChanged} receives the id of the job whose attendance changed;
-     * {@code onAddAdvance} and {@code onEditAdvance} open the advance dialog,
-     * which the owning screen does because only it has a window to open it in.
-     */
-    public JobAttendancePane(AttendanceService attendanceService, EmployeeAdvanceService advanceService,
-            AccessControl accessControl, Consumer<Long> onChanged, Consumer<Job> onAddAdvance,
-            BiConsumer<Job, EmployeeAdvance> onEditAdvance) {
+    /** {@code onChanged} receives the id of the job whose attendance changed. */
+    public JobAttendancePane(AttendanceService attendanceService, AccessControl accessControl,
+            Consumer<Long> onChanged) {
         this.attendanceService = attendanceService;
-        this.advanceService = advanceService;
         this.accessControl = accessControl;
         this.onChanged = onChanged;
-        this.onAddAdvance = onAddAdvance;
-        this.onEditAdvance = onEditAdvance;
     }
 
     /** "Puantaj (18 gün)". */
@@ -88,12 +72,8 @@ public final class JobAttendancePane {
         return DialogUtil.message("jobDetail.tab.team", Bicimlendirici.days(summary.attendanceDayCount()));
     }
 
-    public VBox build(Job job, JobSummary summary, List<Attendance> attendances) {
-        return build(job, summary, attendances, List.of());
-    }
-
-    public VBox build(Job job, JobSummary summary, List<Attendance> attendances, List<EmployeeAdvance> advances) {
-        Runnable changed = () -> onChanged.accept(job.getId());
+    public VBox build(JobSummary summary, List<Attendance> attendances) {
+        Runnable changed = () -> onChanged.accept(summary.jobId());
         TableView<Attendance> rawTable = buildRawTable(attendances, changed);
         rawTable.setTooltip(new Tooltip(DialogUtil.message(accessControl.canViewFinancials()
                 ? "attendance.rows.tooltip" : "attendance.rows.tooltipNoWage")));
@@ -109,86 +89,7 @@ public final class JobAttendancePane {
             content.getChildren().add(buttons);
             BulkSelection.forTable(rawTable, Attendance::getId, rows -> deleteRows(rows, changed));
         }
-        if (accessControl.canViewFinancials()) {
-            content.getChildren().addAll(advanceSection(job, summary, advances, changed));
-        }
         return content;
-    }
-
-    /** "Verilen Avanslar": the list, its total, and the button that adds one. */
-    private List<javafx.scene.Node> advanceSection(Job job, JobSummary summary, List<EmployeeAdvance> advances,
-            Runnable changed) {
-        Label title = new Label(DialogUtil.message("advance.section.rows"));
-        title.getStyleClass().add("subsection-title");
-        TableView<EmployeeAdvance> table = buildAdvanceTable(job, summary, advances);
-        Button addButton = new Button(DialogUtil.message("advance.action.add"));
-        addButton.getStyleClass().addAll("primary-button", "action-add");
-        addButton.setOnAction(e -> onAddAdvance.accept(job));
-        HBox buttons = new HBox(SPACING, addButton);
-        buttons.getStyleClass().add("table-actions");
-        if (accessControl.isAdmin()) {
-            Button deleteButton = new Button(DialogUtil.message("advance.action.deleteSelected"));
-            deleteButton.getStyleClass().add("danger-button");
-            deleteButton.setOnAction(e -> deleteSelectedAdvance(table, changed));
-            buttons.getChildren().add(deleteButton);
-        }
-        Label total = new Label(DialogUtil.message("advance.total",
-                Bicimlendirici.money(AttendanceMath.totalAdvance(advances))));
-        total.getStyleClass().add("table-total");
-        return List.of(title, table, total, buttons);
-    }
-
-    private TableView<EmployeeAdvance> buildAdvanceTable(Job job, JobSummary summary,
-            List<EmployeeAdvance> advances) {
-        List<EmployeeAdvance> rows = new ArrayList<>(advances);
-        rows.sort(Comparator.comparing(EmployeeAdvance::getAdvanceDate)
-                .thenComparing(advance -> advance.getEmployee().getName()));
-        TableView<EmployeeAdvance> table = new TableView<>(javafx.collections.FXCollections.observableArrayList(rows));
-        TableColumn<EmployeeAdvance, LocalDate> dateColumn =
-                new TableColumn<>(DialogUtil.message("advance.field.date"));
-        TableSorting.date(dateColumn, EmployeeAdvance::getAdvanceDate);
-        TableColumn<EmployeeAdvance, String> employeeColumn =
-                new TableColumn<>(DialogUtil.message("advance.field.employee"));
-        TableSorting.text(employeeColumn, advance -> advance.getEmployee().getName());
-        TableColumn<EmployeeAdvance, BigDecimal> amountColumn =
-                new TableColumn<>(DialogUtil.message("advance.field.amount"));
-        TableSorting.money(amountColumn, EmployeeAdvance::getAmount);
-        TableColumn<EmployeeAdvance, String> noteColumn =
-                new TableColumn<>(DialogUtil.message("advance.field.note"));
-        TableSorting.text(noteColumn, EmployeeAdvance::getNote);
-        noteColumn.setPrefWidth(NOTE_WIDTH);
-        table.getColumns().setAll(List.of(dateColumn, employeeColumn, amountColumn, noteColumn));
-        table.setPlaceholder(new Label(DialogUtil.message("advance.empty")));
-        table.setRowFactory(ignored -> {
-            javafx.scene.control.TableRow<EmployeeAdvance> row = new javafx.scene.control.TableRow<>();
-            row.setOnMouseClicked(event -> {
-                if (event.getClickCount() == 2 && !row.isEmpty()) {
-                    onEditAdvance.accept(job, row.getItem());
-                }
-            });
-            return row;
-        });
-        fitHeight(table, rows.size());
-        return table;
-    }
-
-    private void deleteSelectedAdvance(TableView<EmployeeAdvance> table, Runnable changed) {
-        EmployeeAdvance selected = table.getSelectionModel().getSelectedItem();
-        if (selected == null) {
-            DialogUtil.showErrorMessage("error.selection.required");
-            return;
-        }
-        String description = DialogUtil.message("delete.single.advance", selected.getEmployee().getName(),
-                Bicimlendirici.date(selected.getAdvanceDate()), Bicimlendirici.money(selected.getAmount()));
-        if (!DeleteConfirmation.confirmSingle(description)) {
-            return;
-        }
-        try {
-            advanceService.delete(selected.getId());
-        } catch (RuntimeException ex) {
-            DialogUtil.showError(ex);
-        }
-        changed.run();
     }
 
     /** "Seçilenleri Sil" for attendance rows. */
@@ -225,13 +126,7 @@ public final class JobAttendancePane {
             TableColumn<EmployeeWageSummary, BigDecimal> total =
                     new TableColumn<>(DialogUtil.message("attendance.field.total"));
             TableSorting.money(total, EmployeeWageSummary::totalWage);
-            TableColumn<EmployeeWageSummary, BigDecimal> advance =
-                    new TableColumn<>(DialogUtil.message("attendance.field.advance"));
-            TableSorting.money(advance, EmployeeWageSummary::advanceTotal);
-            TableColumn<EmployeeWageSummary, BigDecimal> remaining =
-                    new TableColumn<>(DialogUtil.message("attendance.field.remainingPayment"));
-            TableSorting.money(remaining, EmployeeWageSummary::remainingPayment);
-            columns.addAll(List.of(average, total, advance, remaining));
+            columns.addAll(List.of(average, total));
         }
         TableColumn<EmployeeWageSummary, String> worked =
                 new TableColumn<>(DialogUtil.message("attendance.field.workedDays"));
