@@ -9,7 +9,10 @@ import java.util.Map;
 import com.electrician.tracker.domain.employee.Employee;
 import com.electrician.tracker.dto.common.BulkDeletionResult;
 import com.electrician.tracker.dto.common.IdCount;
+import com.electrician.tracker.dto.employee.EmployeeAccount;
+import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.repository.employee.AttendanceRepository;
+import com.electrician.tracker.repository.employee.EmployeeAdvanceRepository;
 import com.electrician.tracker.repository.employee.EmployeeRepository;
 import com.electrician.tracker.service.common.BulkDeletions;
 import com.electrician.tracker.service.exception.NotFoundException;
@@ -30,15 +33,43 @@ public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
     private final AttendanceRepository attendanceRepository;
+    private final EmployeeAdvanceRepository advanceRepository;
     private final AccessControl accessControl;
     private final FinancialDataMasker masker;
 
     public EmployeeService(EmployeeRepository employeeRepository, AttendanceRepository attendanceRepository,
-            AccessControl accessControl, FinancialDataMasker masker) {
+            EmployeeAdvanceRepository advanceRepository, AccessControl accessControl, FinancialDataMasker masker) {
         this.employeeRepository = employeeRepository;
         this.attendanceRepository = attendanceRepository;
+        this.advanceRepository = advanceRepository;
         this.accessControl = accessControl;
         this.masker = masker;
+    }
+
+    /**
+     * Every employee with what he has worked, taken and is still owed, all
+     * time. Two queries whatever the number of people: the rows are totalled
+     * in memory rather than per employee, so the screen does not fan out.
+     */
+    @Transactional(readOnly = true)
+    public List<EmployeeAccount> loadAccounts() {
+        boolean money = accessControl.canViewFinancials();
+        Map<Long, EmployeeWageSummary> totals = new LinkedHashMap<>();
+        for (EmployeeWageSummary summary : AttendanceMath.summarizeByEmployee(attendanceRepository.findAll(),
+                money ? advanceRepository.findAll() : List.of())) {
+            totals.put(summary.employeeId(), summary);
+        }
+        return findAll().stream().map(employee -> toAccount(employee, totals.get(employee.getId()), money)).toList();
+    }
+
+    private static EmployeeAccount toAccount(Employee employee, EmployeeWageSummary totals, boolean money) {
+        BigDecimal days = totals == null ? BigDecimal.ZERO : totals.dayCount();
+        if (!money) {
+            return new EmployeeAccount(employee, days, null, null);
+        }
+        return new EmployeeAccount(employee, days,
+                totals == null ? BigDecimal.ZERO : totals.totalWage(),
+                totals == null ? null : totals.advanceTotal());
     }
 
     @Transactional(readOnly = true)

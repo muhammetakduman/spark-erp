@@ -27,7 +27,10 @@ class EmployeeServiceTest {
     void setUp() {
         employeeRepository = mock(EmployeeRepository.class);
         attendanceRepository = mock(AttendanceRepository.class);
-        service = new EmployeeService(employeeRepository, attendanceRepository, TestAccess.admin(),
+        service = new EmployeeService(employeeRepository, attendanceRepository,
+                org.mockito.Mockito.mock(
+                        com.electrician.tracker.repository.employee.EmployeeAdvanceRepository.class),
+                TestAccess.admin(),
                 TestAccess.masker(TestAccess.admin()));
     }
 

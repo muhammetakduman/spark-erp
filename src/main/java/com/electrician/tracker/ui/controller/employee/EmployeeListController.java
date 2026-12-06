@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import com.electrician.tracker.domain.employee.Employee;
+import com.electrician.tracker.dto.employee.EmployeeAccount;
 import com.electrician.tracker.service.user.AccessControl;
 import com.electrician.tracker.service.employee.EmployeeService;
 import com.electrician.tracker.service.exception.ReferencedEntityException;
@@ -14,6 +15,7 @@ import com.electrician.tracker.ui.util.navigation.ContentNavigator;
 import com.electrician.tracker.ui.util.dialog.DialogUtil;
 import com.electrician.tracker.ui.util.view.EmptyState;
 import com.electrician.tracker.ui.util.dialog.ModalStageOpener;
+import com.electrician.tracker.ui.util.format.Bicimlendirici;
 import com.electrician.tracker.ui.util.table.TableSorting;
 import com.electrician.tracker.ui.util.task.TaskRunner;
 import javafx.fxml.FXML;
@@ -25,6 +27,14 @@ import javafx.scene.control.TableView;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
+/**
+ * The personnel list, which doubles as the wage ledger: next to each man, what
+ * he has worked all told, what that earned, what he has already been handed
+ * and the difference — the figure that actually gets paid.
+ *
+ * <p>Lifetime rather than monthly on purpose. "What do I owe Serkan" has no
+ * date range in it; the month is the Personel Puantajı screen's question.
+ */
 @Component
 @Scope("prototype")
 public class EmployeeListController {
@@ -40,17 +50,27 @@ public class EmployeeListController {
     private final AccessControl accessControl;
 
     @FXML
-    private TableView<Employee> table;
+    private TableView<EmployeeAccount> table;
     @FXML
-    private TableColumn<Employee, String> nameColumn;
+    private TableColumn<EmployeeAccount, String> nameColumn;
     @FXML
-    private TableColumn<Employee, BigDecimal> wageColumn;
+    private TableColumn<EmployeeAccount, BigDecimal> wageColumn;
+    @FXML
+    private TableColumn<EmployeeAccount, BigDecimal> dayCountColumn;
+    @FXML
+    private TableColumn<EmployeeAccount, BigDecimal> earnedColumn;
+    @FXML
+    private TableColumn<EmployeeAccount, BigDecimal> advanceColumn;
+    @FXML
+    private TableColumn<EmployeeAccount, BigDecimal> remainingColumn;
+    @FXML
+    private TableColumn<EmployeeAccount, String> settlementColumn;
     @FXML
     private Button deleteButton;
     @FXML
-    private TableColumn<Employee, String> masterColumn;
+    private TableColumn<EmployeeAccount, String> masterColumn;
     @FXML
-    private TableColumn<Employee, String> activeColumn;
+    private TableColumn<EmployeeAccount, String> activeColumn;
     @FXML
     private ProgressIndicator loadingIndicator;
 
@@ -67,29 +87,56 @@ public class EmployeeListController {
     private void initialize() {
         table.setPlaceholder(EmptyState.of(AppIcon.EMPLOYEES, "employees.emptyState",
                 "employee.action.new", this::onNew));
-        TableSorting.text(nameColumn, Employee::getName);
+        TableSorting.text(nameColumn, account -> account.employee().getName());
+        TableSorting.number(dayCountColumn, EmployeeAccount::dayCount, Bicimlendirici::days);
         if (accessControl.canViewFinancials()) {
-            TableSorting.money(wageColumn, Employee::getDefaultDailyWage);
+            TableSorting.money(wageColumn, account -> account.employee().getDefaultDailyWage());
+            TableSorting.money(earnedColumn, EmployeeAccount::totalWage);
+            TableSorting.money(advanceColumn, EmployeeAccount::advanceTotal);
+            TableSorting.money(remainingColumn, EmployeeAccount::remainingPayment);
+            TableSorting.text(settlementColumn, EmployeeListController::settlementLabel);
         } else {
-            table.getColumns().remove(wageColumn);
+            // Wages, advances and what is left of them are all money.
+            table.getColumns().removeAll(wageColumn, earnedColumn, advanceColumn, remainingColumn,
+                    settlementColumn);
         }
-        TableSorting.text(masterColumn, employee -> yesNo(employee.isMaster()));
-        TableSorting.text(activeColumn, employee -> yesNo(employee.isActive()));
+        TableSorting.text(masterColumn, account -> yesNo(account.employee().isMaster()));
+        TableSorting.text(activeColumn, account -> yesNo(account.employee().isActive()));
         deleteButton.setVisible(accessControl.isAdmin());
         deleteButton.setManaged(accessControl.isAdmin());
         if (accessControl.isAdmin()) {
-            BulkSelection.forTable(table, Employee::getId, this::deleteSelected);
+            BulkSelection.forTable(table, account -> account.employee().getId(), this::deleteSelected);
         }
         table.setRowFactory(tv -> {
-            TableRow<Employee> row = new TableRow<>();
+            TableRow<EmployeeAccount> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
                 if (event.getClickCount() == DOUBLE_CLICK && !row.isEmpty()) {
-                    openAttendanceDetail(row.getItem());
+                    openAttendanceDetail(row.getItem().employee());
+                }
+            });
+            row.itemProperty().addListener((obs, old, account) -> {
+                row.getStyleClass().remove("table-row-due");
+                if (account != null && account.settlement() == EmployeeAccount.Settlement.OVERDRAWN) {
+                    row.getStyleClass().add("table-row-due");
                 }
             });
             return row;
         });
         refresh();
+    }
+
+    /** "Ödenecek" · "Ödendi" · "Fazla avans", or nothing for a man with no history. */
+    private static String settlementLabel(EmployeeAccount account) {
+        EmployeeAccount.Settlement settlement = account.settlement();
+        if (settlement == null) {
+            return "";
+        }
+        return switch (settlement) {
+            case OWED -> DialogUtil.message("employee.settlement.owed");
+            case SETTLED -> DialogUtil.message("employee.settlement.settled");
+            case OVERDRAWN -> DialogUtil.message("employee.settlement.overdrawn");
+            case NOTHING_YET -> DialogUtil.message("employee.settlement.nothingYet");
+        };
     }
 
     private static String yesNo(boolean value) {
@@ -102,12 +149,13 @@ public class EmployeeListController {
     }
 
     private void refresh() {
-        taskRunner.run(employeeService::findAll, this::showEmployees, loadingIndicator, table);
+        taskRunner.run(employeeService::loadAccounts, this::showEmployees, loadingIndicator, table);
     }
 
     /** "Seçilenleri Sil": employees with attendance are skipped and can be made inactive instead. */
-    private void deleteSelected(List<Employee> employees) {
-        BulkDeleteFlow.of(employees, Employee::getId, Employee::getName)
+    private void deleteSelected(List<EmployeeAccount> accounts) {
+        BulkDeleteFlow.of(accounts.stream().map(EmployeeAccount::employee).toList(),
+                        Employee::getId, Employee::getName)
                 .itemCount("bulk.count.employees")
                 .delete(employeeService::deleteAll)
                 .deactivate(employeeService::deactivateAll)
@@ -115,8 +163,9 @@ public class EmployeeListController {
                 .run();
     }
 
-    private void showEmployees(List<Employee> employees) {
-        table.setItems(TableSorting.sorted(employees, TableSorting.employees()));
+    private void showEmployees(List<EmployeeAccount> accounts) {
+        table.setItems(TableSorting.sorted(accounts,
+                java.util.Comparator.comparing(EmployeeAccount::employee, TableSorting.employees())));
     }
 
     @FXML
@@ -130,9 +179,8 @@ public class EmployeeListController {
 
     @FXML
     private void onEdit() {
-        Employee selected = table.getSelectionModel().getSelectedItem();
+        Employee selected = selectedEmployee();
         if (selected == null) {
-            DialogUtil.showErrorMessage("error.selection.required");
             return;
         }
         EmployeeFormController controller = modalStageOpener.openAndWait(
@@ -145,9 +193,8 @@ public class EmployeeListController {
 
     @FXML
     private void onToggleActive() {
-        Employee selected = table.getSelectionModel().getSelectedItem();
+        Employee selected = selectedEmployee();
         if (selected == null) {
-            DialogUtil.showErrorMessage("error.selection.required");
             return;
         }
         employeeService.setActive(selected.getId(), !selected.isActive());
@@ -156,9 +203,8 @@ public class EmployeeListController {
 
     @FXML
     private void onDelete() {
-        Employee selected = table.getSelectionModel().getSelectedItem();
+        Employee selected = selectedEmployee();
         if (selected == null) {
-            DialogUtil.showErrorMessage("error.selection.required");
             return;
         }
         if (!DialogUtil.confirm("employee.confirm.delete")) {
@@ -170,6 +216,16 @@ public class EmployeeListController {
         } catch (ReferencedEntityException ex) {
             offerDeactivation(selected, ex);
         }
+    }
+
+    /** The highlighted row's employee, complaining once if nothing is picked. */
+    private Employee selectedEmployee() {
+        EmployeeAccount selected = table.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            DialogUtil.showErrorMessage("error.selection.required");
+            return null;
+        }
+        return selected.employee();
     }
 
     /** An employee with attendance cannot be deleted; an active one can be retired instead. */
