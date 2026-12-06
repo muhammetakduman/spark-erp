@@ -26,7 +26,7 @@ import com.electrician.tracker.dto.employee.AttendanceEntry;
 import com.electrician.tracker.dto.employee.AttendancePreview;
 import com.electrician.tracker.dto.employee.AttendanceSaveResult;
 import com.electrician.tracker.repository.employee.AttendanceRepository;
-import com.electrician.tracker.repository.employee.EmployeeAdvanceRepository;
+import com.electrician.tracker.repository.employee.EmployeePaymentRepository;
 import com.electrician.tracker.repository.employee.EmployeeRepository;
 import com.electrician.tracker.repository.job.JobRepository;
 import com.electrician.tracker.service.TestAccess;
@@ -48,7 +48,7 @@ class AttendanceServiceTest {
             "Şantiye", null, LocalDate.of(2026, 9, 1), null, JobStatus.COMPLETED, null, null, false, null);
 
     private AttendanceRepository attendanceRepository;
-    private EmployeeAdvanceRepository advanceRepository;
+    private EmployeePaymentRepository paymentRepository;
     private JobRepository jobRepository;
     private EmployeeRepository employeeRepository;
     private AttendanceService service;
@@ -58,10 +58,10 @@ class AttendanceServiceTest {
     @BeforeEach
     void setUp() {
         attendanceRepository = mock(AttendanceRepository.class);
-        advanceRepository = mock(EmployeeAdvanceRepository.class);
+        paymentRepository = mock(EmployeePaymentRepository.class);
         jobRepository = mock(JobRepository.class);
         employeeRepository = mock(EmployeeRepository.class);
-        service = new AttendanceService(attendanceRepository, advanceRepository, jobRepository,
+        service = new AttendanceService(attendanceRepository, paymentRepository, jobRepository,
                 employeeRepository, TestAccess.admin(), TestAccess.masker(TestAccess.admin()));
         mustafa = employee(MUSTAFA_ID, "Mustafa");
         ali = employee(ALI_ID, "Ali");

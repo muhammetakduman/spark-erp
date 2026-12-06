@@ -11,14 +11,15 @@ import java.util.List;
 import com.electrician.tracker.domain.customer.Customer;
 import com.electrician.tracker.domain.employee.Attendance;
 import com.electrician.tracker.domain.employee.Employee;
-import com.electrician.tracker.domain.employee.EmployeeAdvance;
+import com.electrician.tracker.domain.employee.EmployeePayment;
+import com.electrician.tracker.domain.employee.PaymentKind;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.domain.job.JobStatus;
 import com.electrician.tracker.domain.job.JobType;
 import com.electrician.tracker.dto.employee.EmployeeAccount;
 import com.electrician.tracker.dto.employee.EmployeeAccount.Settlement;
 import com.electrician.tracker.repository.employee.AttendanceRepository;
-import com.electrician.tracker.repository.employee.EmployeeAdvanceRepository;
+import com.electrician.tracker.repository.employee.EmployeePaymentRepository;
 import com.electrician.tracker.repository.employee.EmployeeRepository;
 import com.electrician.tracker.service.TestAccess;
 import com.electrician.tracker.service.user.AccessControl;
@@ -41,7 +42,7 @@ class EmployeeAccountTest {
     private Employee yeni;
     private EmployeeRepository employees;
     private AttendanceRepository attendances;
-    private EmployeeAdvanceRepository advances;
+    private EmployeePaymentRepository payments;
 
     @BeforeEach
     void setUp() {
@@ -51,7 +52,7 @@ class EmployeeAccountTest {
         yeni = named(3L, "Yeni Eleman", "2000", false);
         employees = mock(EmployeeRepository.class);
         attendances = mock(AttendanceRepository.class);
-        advances = mock(EmployeeAdvanceRepository.class);
+        payments = mock(EmployeePaymentRepository.class);
         when(employees.findAll()).thenReturn(List.of(serkan, ali, yeni));
     }
 
@@ -65,12 +66,12 @@ class EmployeeAccountTest {
         return new Attendance(villa, who, LocalDate.of(2026, 9, dayOfMonth), new BigDecimal(wage));
     }
 
-    private EmployeeAdvance advance(Employee who, int dayOfMonth, String amount) {
-        return new EmployeeAdvance(who, LocalDate.of(2026, 9, dayOfMonth), new BigDecimal(amount), null);
+    private EmployeePayment payment(Employee who, int dayOfMonth, String amount, PaymentKind kind) {
+        return new EmployeePayment(who, LocalDate.of(2026, 9, dayOfMonth), new BigDecimal(amount), kind, null);
     }
 
     private EmployeeService serviceFor(AccessControl access) {
-        return new EmployeeService(employees, attendances, advances, access, TestAccess.masker(access));
+        return new EmployeeService(employees, attendances, payments, access, TestAccess.masker(access));
     }
 
     private EmployeeAccount accountOf(List<EmployeeAccount> accounts, Employee who) {
@@ -84,7 +85,7 @@ class EmployeeAccountTest {
     void whatIsLeftToPayIsEarnedLessTaken() {
         when(attendances.findAll()).thenReturn(List.of(
                 day(serkan, 2, "3000"), day(serkan, 3, "3000"), day(serkan, 4, "3000")));
-        when(advances.findAll()).thenReturn(List.of(advance(serkan, 3, "4000")));
+        when(payments.findAll()).thenReturn(List.of(payment(serkan, 3, "4000", PaymentKind.ADVANCE)));
 
         EmployeeAccount account = accountOf(serviceFor(TestAccess.admin()).loadAccounts(), serkan);
 
@@ -96,9 +97,41 @@ class EmployeeAccountTest {
     }
 
     @Test
+    void aWageSettlementClosesTheBalanceJustAsAnAdvanceWould() {
+        when(attendances.findAll()).thenReturn(List.of(
+                day(serkan, 2, "3000"), day(serkan, 3, "3000"), day(serkan, 4, "3000")));
+        when(payments.findAll()).thenReturn(List.of(
+                payment(serkan, 3, "4000", PaymentKind.ADVANCE),
+                payment(serkan, 30, "5000", PaymentKind.WAGE)));
+
+        EmployeeAccount account = accountOf(serviceFor(TestAccess.admin()).loadAccounts(), serkan);
+
+        // The two are kept apart — that is the whole point of the kind —
+        // but both come off what he is owed.
+        assertThat(account.totalWage()).isEqualByComparingTo("9000.00");
+        assertThat(account.advanceTotal()).isEqualByComparingTo("4000.00");
+        assertThat(account.wagePaidTotal()).isEqualByComparingTo("5000.00");
+        assertThat(account.paidTotal()).isEqualByComparingTo("9000.00");
+        assertThat(account.remainingPayment()).isEqualByComparingTo("0.00");
+        assertThat(account.settlement()).isEqualTo(Settlement.SETTLED);
+    }
+
+    @Test
+    void wagesPaidWithNoAdvanceLeaveTheAdvanceColumnEmpty() {
+        when(attendances.findAll()).thenReturn(List.of(day(ali, 2, "1000")));
+        when(payments.findAll()).thenReturn(List.of(payment(ali, 5, "1000", PaymentKind.WAGE)));
+
+        EmployeeAccount account = accountOf(serviceFor(TestAccess.admin()).loadAccounts(), ali);
+
+        assertThat(account.advanceTotal()).isNull();
+        assertThat(account.wagePaidTotal()).isEqualByComparingTo("1000.00");
+        assertThat(account.settlement()).isEqualTo(Settlement.SETTLED);
+    }
+
+    @Test
     void handingOverExactlyWhatWasEarnedReadsAsPaid() {
         when(attendances.findAll()).thenReturn(List.of(day(ali, 2, "1000"), day(ali, 3, "1000")));
-        when(advances.findAll()).thenReturn(List.of(advance(ali, 5, "2000")));
+        when(payments.findAll()).thenReturn(List.of(payment(ali, 5, "2000", PaymentKind.ADVANCE)));
 
         EmployeeAccount account = accountOf(serviceFor(TestAccess.admin()).loadAccounts(), ali);
 
@@ -109,7 +142,7 @@ class EmployeeAccountTest {
     @Test
     void takingMoreThanWasEarnedIsFlaggedRatherThanCalledPaid() {
         when(attendances.findAll()).thenReturn(List.of(day(ali, 2, "1000")));
-        when(advances.findAll()).thenReturn(List.of(advance(ali, 2, "1800")));
+        when(payments.findAll()).thenReturn(List.of(payment(ali, 2, "1800", PaymentKind.ADVANCE)));
 
         EmployeeAccount account = accountOf(serviceFor(TestAccess.admin()).loadAccounts(), ali);
 
@@ -120,7 +153,7 @@ class EmployeeAccountTest {
     @Test
     void aManWithNoDaysAndNoMoneyIsNotCalledPaid() {
         when(attendances.findAll()).thenReturn(List.of(day(serkan, 2, "3000")));
-        when(advances.findAll()).thenReturn(List.of());
+        when(payments.findAll()).thenReturn(List.of());
 
         EmployeeAccount account = accountOf(serviceFor(TestAccess.admin()).loadAccounts(), yeni);
 
@@ -135,7 +168,7 @@ class EmployeeAccountTest {
     @Test
     void everybodyGetsARowEvenWithNothingAgainstThem() {
         when(attendances.findAll()).thenReturn(List.of());
-        when(advances.findAll()).thenReturn(List.of());
+        when(payments.findAll()).thenReturn(List.of());
 
         assertThat(serviceFor(TestAccess.admin()).loadAccounts()).hasSize(3);
     }
@@ -143,7 +176,7 @@ class EmployeeAccountTest {
     @Test
     void aManagerCountsTheDaysAndSeesNoneOfTheMoney() {
         when(attendances.findAll()).thenReturn(List.of(day(serkan, 2, "3000"), day(serkan, 3, "3000")));
-        when(advances.findAll()).thenReturn(List.of(advance(serkan, 3, "1000")));
+        when(payments.findAll()).thenReturn(List.of(payment(serkan, 3, "1000", PaymentKind.ADVANCE)));
 
         EmployeeAccount account = accountOf(serviceFor(TestAccess.manager()).loadAccounts(), serkan);
 
@@ -159,7 +192,7 @@ class EmployeeAccountTest {
         Attendance half = new Attendance(villa, ali, LocalDate.of(2026, 9, 2), new BigDecimal("1000"));
         half.setDayFactor(new BigDecimal("0.5"));
         when(attendances.findAll()).thenReturn(List.of(half, day(ali, 3, "1000")));
-        when(advances.findAll()).thenReturn(List.of());
+        when(payments.findAll()).thenReturn(List.of());
 
         EmployeeAccount account = accountOf(serviceFor(TestAccess.admin()).loadAccounts(), ali);
 

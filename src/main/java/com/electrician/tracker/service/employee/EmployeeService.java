@@ -12,7 +12,7 @@ import com.electrician.tracker.dto.common.IdCount;
 import com.electrician.tracker.dto.employee.EmployeeAccount;
 import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.repository.employee.AttendanceRepository;
-import com.electrician.tracker.repository.employee.EmployeeAdvanceRepository;
+import com.electrician.tracker.repository.employee.EmployeePaymentRepository;
 import com.electrician.tracker.repository.employee.EmployeeRepository;
 import com.electrician.tracker.service.common.BulkDeletions;
 import com.electrician.tracker.service.exception.NotFoundException;
@@ -33,15 +33,15 @@ public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
     private final AttendanceRepository attendanceRepository;
-    private final EmployeeAdvanceRepository advanceRepository;
+    private final EmployeePaymentRepository paymentRepository;
     private final AccessControl accessControl;
     private final FinancialDataMasker masker;
 
     public EmployeeService(EmployeeRepository employeeRepository, AttendanceRepository attendanceRepository,
-            EmployeeAdvanceRepository advanceRepository, AccessControl accessControl, FinancialDataMasker masker) {
+            EmployeePaymentRepository paymentRepository, AccessControl accessControl, FinancialDataMasker masker) {
         this.employeeRepository = employeeRepository;
         this.attendanceRepository = attendanceRepository;
-        this.advanceRepository = advanceRepository;
+        this.paymentRepository = paymentRepository;
         this.accessControl = accessControl;
         this.masker = masker;
     }
@@ -56,7 +56,7 @@ public class EmployeeService {
         boolean money = accessControl.canViewFinancials();
         Map<Long, EmployeeWageSummary> totals = new LinkedHashMap<>();
         for (EmployeeWageSummary summary : AttendanceMath.summarizeByEmployee(attendanceRepository.findAll(),
-                money ? advanceRepository.findAll() : List.of())) {
+                money ? paymentRepository.findAll() : List.of())) {
             totals.put(summary.employeeId(), summary);
         }
         return findAll().stream().map(employee -> toAccount(employee, totals.get(employee.getId()), money)).toList();
@@ -65,11 +65,12 @@ public class EmployeeService {
     private static EmployeeAccount toAccount(Employee employee, EmployeeWageSummary totals, boolean money) {
         BigDecimal days = totals == null ? BigDecimal.ZERO : totals.dayCount();
         if (!money) {
-            return new EmployeeAccount(employee, days, null, null);
+            return new EmployeeAccount(employee, days, null, null, null);
         }
         return new EmployeeAccount(employee, days,
                 totals == null ? BigDecimal.ZERO : totals.totalWage(),
-                totals == null ? null : totals.advanceTotal());
+                totals == null ? null : totals.advanceTotal(),
+                totals == null ? null : totals.wagePaidTotal());
     }
 
     @Transactional(readOnly = true)

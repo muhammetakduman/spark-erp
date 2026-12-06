@@ -15,21 +15,22 @@ import java.util.stream.Collectors;
 
 import com.electrician.tracker.domain.employee.Attendance;
 import com.electrician.tracker.domain.employee.Employee;
-import com.electrician.tracker.domain.employee.EmployeeAdvance;
+import com.electrician.tracker.domain.employee.EmployeePayment;
+import com.electrician.tracker.domain.employee.PaymentKind;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.dto.common.BulkDeletionResult;
-import com.electrician.tracker.dto.employee.AdvanceOverview;
+import com.electrician.tracker.dto.employee.PaymentOverview;
 import com.electrician.tracker.dto.employee.AttendanceConflict;
 import com.electrician.tracker.dto.employee.AttendanceEntry;
 import com.electrician.tracker.dto.employee.AttendanceMatrix;
 import com.electrician.tracker.dto.employee.AttendancePreview;
 import com.electrician.tracker.dto.employee.AttendanceSaveResult;
-import com.electrician.tracker.dto.employee.EmployeeAdvanceLine;
+import com.electrician.tracker.dto.employee.EmployeePaymentLine;
 import com.electrician.tracker.dto.employee.EmployeeAttendanceReport;
 import com.electrician.tracker.dto.employee.EmployeeJobAttendance;
 import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.repository.employee.AttendanceRepository;
-import com.electrician.tracker.repository.employee.EmployeeAdvanceRepository;
+import com.electrician.tracker.repository.employee.EmployeePaymentRepository;
 import com.electrician.tracker.repository.employee.EmployeeRepository;
 import com.electrician.tracker.repository.job.JobRepository;
 import com.electrician.tracker.service.exception.NotFoundException;
@@ -52,17 +53,17 @@ public class AttendanceService {
     private static final long MAX_RANGE_DAYS = 366;
 
     private final AttendanceRepository attendanceRepository;
-    private final EmployeeAdvanceRepository advanceRepository;
+    private final EmployeePaymentRepository paymentRepository;
     private final JobRepository jobRepository;
     private final EmployeeRepository employeeRepository;
     private final AccessControl accessControl;
     private final FinancialDataMasker masker;
 
     public AttendanceService(AttendanceRepository attendanceRepository,
-            EmployeeAdvanceRepository advanceRepository, JobRepository jobRepository,
+            EmployeePaymentRepository paymentRepository, JobRepository jobRepository,
             EmployeeRepository employeeRepository, AccessControl accessControl, FinancialDataMasker masker) {
         this.attendanceRepository = attendanceRepository;
-        this.advanceRepository = advanceRepository;
+        this.paymentRepository = paymentRepository;
         this.jobRepository = jobRepository;
         this.employeeRepository = employeeRepository;
         this.accessControl = accessControl;
@@ -225,14 +226,16 @@ public class AttendanceService {
     public EmployeeAttendanceReport reportForEmployee(Long employeeId, LocalDate from, LocalDate to) {
         validateRange(from, to);
         List<Attendance> rows = attendanceRepository.findForEmployeeBetween(employeeId, from, to);
-        List<EmployeeAdvance> advances = advanceRepository.findForEmployeeBetween(employeeId, from, to);
+        List<EmployeePayment> payments = paymentRepository.findForEmployeeBetween(employeeId, from, to);
         List<EmployeeJobAttendance> jobs = AttendanceMath.groupBy(rows, Attendance::getJob).entrySet().stream()
                 .map(entry -> toJobAttendance(entry.getKey(), entry.getValue()))
                 .sorted(Comparator.comparing(group -> group.days().get(0).date()))
                 .toList();
         EmployeeAttendanceReport report = new EmployeeAttendanceReport(jobs,
                 AttendanceMath.dayCount(rows), AttendanceMath.totalWage(rows),
-                AttendanceMath.totalAdvance(advances), advances.stream().map(AttendanceService::toLine).toList());
+                AttendanceMath.total(payments, PaymentKind.ADVANCE),
+                AttendanceMath.total(payments, PaymentKind.WAGE),
+                payments.stream().map(AttendanceService::toLine).toList());
         return accessControl.canViewFinancials() ? report : report.withoutWages();
     }
 
@@ -265,24 +268,25 @@ public class AttendanceService {
      * earned and what has already changed hands.
      */
     @Transactional(readOnly = true)
-    public AdvanceOverview advanceOverview(LocalDate from, LocalDate to) {
+    public PaymentOverview advanceOverview(LocalDate from, LocalDate to) {
         validateRange(from, to);
         if (!accessControl.canViewFinancials()) {
-            return AdvanceOverview.empty();
+            return PaymentOverview.empty();
         }
         List<Attendance> rows = attendanceRepository.findAllBetween(from, to);
-        List<EmployeeAdvance> advances = advanceRepository.findAllBetween(from, to);
-        List<EmployeeWageSummary> employees = AttendanceMath.summarizeByEmployee(rows, advances).stream()
-                .filter(summary -> summary.advanceTotal() != null || summary.dayCount().signum() > 0)
+        List<EmployeePayment> payments = paymentRepository.findAllBetween(from, to);
+        List<EmployeeWageSummary> employees = AttendanceMath.summarizeByEmployee(rows, payments).stream()
+                .filter(summary -> summary.paidTotal() != null || summary.dayCount().signum() > 0)
                 .toList();
-        return new AdvanceOverview(employees, advances.stream().map(AttendanceService::toLine).toList(),
-                AttendanceMath.totalWage(rows), AttendanceMath.totalAdvance(advances));
+        return new PaymentOverview(employees, payments.stream().map(AttendanceService::toLine).toList(),
+                AttendanceMath.totalWage(rows), AttendanceMath.total(payments, PaymentKind.ADVANCE),
+                AttendanceMath.total(payments, PaymentKind.WAGE));
     }
 
-    private static EmployeeAdvanceLine toLine(EmployeeAdvance advance) {
-        return new EmployeeAdvanceLine(advance.getId(), advance.getAdvanceDate(),
-                advance.getEmployee().getId(), advance.getEmployee().getName(),
-                advance.getAmount(), advance.getNote());
+    private static EmployeePaymentLine toLine(EmployeePayment payment) {
+        return new EmployeePaymentLine(payment.getId(), payment.getPaymentDate(),
+                payment.getEmployee().getId(), payment.getEmployee().getName(),
+                payment.getAmount(), payment.getKind(), payment.getNote());
     }
 
     private Map<Long, Employee> loadEmployees(List<AttendanceEntry> entries) {

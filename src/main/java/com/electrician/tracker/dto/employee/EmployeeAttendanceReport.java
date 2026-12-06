@@ -17,14 +17,27 @@ public record EmployeeAttendanceReport(
         BigDecimal dayCount,
         BigDecimal totalWage,
         BigDecimal advanceTotal,
-        List<EmployeeAdvanceLine> advances) {
+        BigDecimal wagePaidTotal,
+        List<EmployeePaymentLine> payments) {
 
     /** Earned less taken: what is still to be paid for this range. */
     public BigDecimal remainingPayment() {
         if (totalWage == null) {
             return null;
         }
-        return totalWage.subtract(advanceTotal == null ? BigDecimal.ZERO : advanceTotal);
+        return totalWage.subtract(zeroIfNull(advanceTotal)).subtract(zeroIfNull(wagePaidTotal));
+    }
+
+    /** Everything handed over in the range, of either kind. */
+    public BigDecimal paidTotal() {
+        if (totalWage == null) {
+            return null;
+        }
+        return zeroIfNull(advanceTotal).add(zeroIfNull(wagePaidTotal));
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     /** He has been handed more than he has earned in this range. */
@@ -33,13 +46,13 @@ public record EmployeeAttendanceReport(
         return remaining != null && remaining.signum() < 0;
     }
 
-    public boolean hasAdvances() {
-        return !advances.isEmpty();
+    public boolean hasPayments() {
+        return !payments.isEmpty();
     }
 
     /** Day counts only; every wage and advance total is removed. */
     public EmployeeAttendanceReport withoutWages() {
         return new EmployeeAttendanceReport(jobs.stream().map(EmployeeJobAttendance::withoutWages).toList(),
-                dayCount, null, null, List.of());
+                dayCount, null, null, null, List.of());
     }
 }

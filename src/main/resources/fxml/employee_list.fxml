@@ -32,6 +32,7 @@
                 <TableColumn fx:id="dayCountColumn" text="%employee.field.totalDays" prefWidth="110"/>
                 <TableColumn fx:id="earnedColumn" text="%employee.field.totalEarned" prefWidth="140"/>
                 <TableColumn fx:id="advanceColumn" text="%employee.field.totalAdvance" prefWidth="140"/>
+                <TableColumn fx:id="wagePaidColumn" text="%payment.field.wagePaid" prefWidth="140"/>
                 <TableColumn fx:id="remainingColumn" text="%employee.field.toBePaid" prefWidth="150"/>
                 <TableColumn fx:id="settlementColumn" text="%employee.field.settlement" prefWidth="120"/>
                 <TableColumn fx:id="masterColumn" text="%employee.field.master" prefWidth="90"/>

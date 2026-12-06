@@ -9,7 +9,8 @@ import java.util.List;
 import com.electrician.tracker.domain.customer.Customer;
 import com.electrician.tracker.domain.employee.Attendance;
 import com.electrician.tracker.domain.employee.Employee;
-import com.electrician.tracker.domain.employee.EmployeeAdvance;
+import com.electrician.tracker.domain.employee.EmployeePayment;
+import com.electrician.tracker.domain.employee.PaymentKind;
 import com.electrician.tracker.domain.job.Job;
 import com.electrician.tracker.domain.job.JobStatus;
 import com.electrician.tracker.domain.job.JobType;
@@ -25,7 +26,7 @@ import org.junit.jupiter.api.Test;
  * cost. And it is handed to a man, not charged to a site, so a site's figures
  * cannot see it at all.
  */
-class EmployeeAdvanceMathTest {
+class EmployeePaymentMathTest {
 
     private final JobSummaryCalculator calculator = new JobSummaryCalculator();
     private final Customer customer = new Customer("Ahmet Yılmaz", null, null, null, null);
@@ -39,8 +40,8 @@ class EmployeeAdvanceMathTest {
         return job;
     }
 
-    private EmployeeAdvance advance(Employee who, int day, String amount) {
-        return new EmployeeAdvance(who, LocalDate.of(2026, 9, day), new BigDecimal(amount), null);
+    private EmployeePayment payment(Employee who, int day, String amount, PaymentKind kind) {
+        return new EmployeePayment(who, LocalDate.of(2026, 9, day), new BigDecimal(amount), kind, null);
     }
 
     @Test
@@ -52,7 +53,7 @@ class EmployeeAdvanceMathTest {
                 new Attendance(job, master, LocalDate.of(2026, 9, 4), BigDecimal.valueOf(2000)));
 
         List<EmployeeWageSummary> rows =
-                AttendanceMath.summarizeByEmployee(attendances, List.of(advance(master, 3, "2500")));
+                AttendanceMath.summarizeByEmployee(attendances, List.of(payment(master, 3, "2500", PaymentKind.ADVANCE)));
 
         EmployeeWageSummary row = rows.get(0);
         assertThat(row.totalWage()).isEqualByComparingTo("6000.00");
@@ -85,7 +86,7 @@ class EmployeeAdvanceMathTest {
                 new Attendance(job, helper, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1000)));
 
         EmployeeWageSummary row = AttendanceMath
-                .summarizeByEmployee(attendances, List.of(advance(helper, 2, "1800"))).get(0);
+                .summarizeByEmployee(attendances, List.of(payment(helper, 2, "1800", PaymentKind.ADVANCE))).get(0);
 
         assertThat(row.remainingPayment()).isEqualByComparingTo("-800.00");
         assertThat(row.isAdvancedPastEarnings()).isTrue();
@@ -94,7 +95,7 @@ class EmployeeAdvanceMathTest {
     @Test
     void aManWhoTookAnAdvanceButHasNotWorkedYetStillGetsARow() {
         List<EmployeeWageSummary> rows =
-                AttendanceMath.summarizeByEmployee(List.of(), List.of(advance(helper, 2, "1000")));
+                AttendanceMath.summarizeByEmployee(List.of(), List.of(payment(helper, 2, "1000", PaymentKind.ADVANCE)));
 
         assertThat(rows).hasSize(1);
         EmployeeWageSummary row = rows.get(0);
@@ -110,12 +111,12 @@ class EmployeeAdvanceMathTest {
         List<Attendance> attendances = List.of(
                 new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000)),
                 new Attendance(job, helper, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(1000)));
-        List<EmployeeAdvance> advances = List.of(
-                advance(master, 2, "500"), advance(master, 5, "700"), advance(helper, 5, "300"));
+        List<EmployeePayment> advances = List.of(
+                payment(master, 2, "500", PaymentKind.ADVANCE), payment(master, 5, "700", PaymentKind.ADVANCE), payment(helper, 5, "300", PaymentKind.ADVANCE));
 
         List<EmployeeWageSummary> rows = AttendanceMath.summarizeByEmployee(attendances, advances);
 
-        assertThat(AttendanceMath.totalAdvance(advances)).isEqualByComparingTo("1500.00");
+        assertThat(AttendanceMath.total(advances, PaymentKind.ADVANCE)).isEqualByComparingTo("1500.00");
         assertThat(byName(rows, "Mehmet Usta").advanceTotal()).isEqualByComparingTo("1200.00");
         assertThat(byName(rows, "Mehmet Usta").remainingPayment()).isEqualByComparingTo("800.00");
         assertThat(byName(rows, "Ali Çırak").advanceTotal()).isEqualByComparingTo("300.00");
@@ -138,7 +139,7 @@ class EmployeeAdvanceMathTest {
         Job job = site();
         EmployeeWageSummary masked = AttendanceMath.summarizeByEmployee(
                 List.of(new Attendance(job, master, LocalDate.of(2026, 9, 2), BigDecimal.valueOf(2000))),
-                List.of(advance(master, 2, "500"))).get(0).withoutWages();
+                List.of(payment(master, 2, "500", PaymentKind.ADVANCE))).get(0).withoutWages();
 
         assertThat(masked.dayCount()).isEqualByComparingTo("1");
         assertThat(masked.totalWage()).isNull();

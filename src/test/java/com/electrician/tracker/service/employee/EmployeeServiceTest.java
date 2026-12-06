@@ -29,7 +29,7 @@ class EmployeeServiceTest {
         attendanceRepository = mock(AttendanceRepository.class);
         service = new EmployeeService(employeeRepository, attendanceRepository,
                 org.mockito.Mockito.mock(
-                        com.electrician.tracker.repository.employee.EmployeeAdvanceRepository.class),
+                        com.electrician.tracker.repository.employee.EmployeePaymentRepository.class),
                 TestAccess.admin(),
                 TestAccess.masker(TestAccess.admin()));
     }

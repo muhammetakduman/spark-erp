@@ -20,14 +20,27 @@ public record EmployeeAccount(
         Employee employee,
         BigDecimal dayCount,
         BigDecimal totalWage,
-        BigDecimal advanceTotal) {
+        BigDecimal advanceTotal,
+        BigDecimal wagePaidTotal) {
 
     /** What is still to be handed over: earned less already taken. */
     public BigDecimal remainingPayment() {
         if (totalWage == null) {
             return null;
         }
-        return totalWage.subtract(advanceTotal == null ? BigDecimal.ZERO : advanceTotal);
+        return totalWage.subtract(zeroIfNull(advanceTotal)).subtract(zeroIfNull(wagePaidTotal));
+    }
+
+    /** Everything handed over, advance or wages. */
+    public BigDecimal paidTotal() {
+        if (totalWage == null) {
+            return null;
+        }
+        return zeroIfNull(advanceTotal).add(zeroIfNull(wagePaidTotal));
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     /**
@@ -51,7 +64,8 @@ public record EmployeeAccount(
 
     private boolean hasHistory() {
         return (dayCount != null && dayCount.signum() != 0)
-                || (advanceTotal != null && advanceTotal.signum() != 0);
+                || (advanceTotal != null && advanceTotal.signum() != 0)
+                || (wagePaidTotal != null && wagePaidTotal.signum() != 0);
     }
 
     public enum Settlement {

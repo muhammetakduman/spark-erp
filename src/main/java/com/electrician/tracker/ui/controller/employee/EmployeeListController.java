@@ -62,6 +62,8 @@ public class EmployeeListController {
     @FXML
     private TableColumn<EmployeeAccount, BigDecimal> advanceColumn;
     @FXML
+    private TableColumn<EmployeeAccount, BigDecimal> wagePaidColumn;
+    @FXML
     private TableColumn<EmployeeAccount, BigDecimal> remainingColumn;
     @FXML
     private TableColumn<EmployeeAccount, String> settlementColumn;
@@ -93,12 +95,13 @@ public class EmployeeListController {
             TableSorting.money(wageColumn, account -> account.employee().getDefaultDailyWage());
             TableSorting.money(earnedColumn, EmployeeAccount::totalWage);
             TableSorting.money(advanceColumn, EmployeeAccount::advanceTotal);
+            TableSorting.money(wagePaidColumn, EmployeeAccount::wagePaidTotal);
             TableSorting.money(remainingColumn, EmployeeAccount::remainingPayment);
             TableSorting.text(settlementColumn, EmployeeListController::settlementLabel);
         } else {
             // Wages, advances and what is left of them are all money.
-            table.getColumns().removeAll(wageColumn, earnedColumn, advanceColumn, remainingColumn,
-                    settlementColumn);
+            table.getColumns().removeAll(wageColumn, earnedColumn, advanceColumn, wagePaidColumn,
+                    remainingColumn, settlementColumn);
         }
         TableSorting.text(masterColumn, account -> yesNo(account.employee().isMaster()));
         TableSorting.text(activeColumn, account -> yesNo(account.employee().isActive()));

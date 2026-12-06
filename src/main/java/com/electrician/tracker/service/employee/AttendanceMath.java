@@ -13,7 +13,8 @@ import java.util.function.Function;
 
 import com.electrician.tracker.domain.employee.Attendance;
 import com.electrician.tracker.domain.employee.Employee;
-import com.electrician.tracker.domain.employee.EmployeeAdvance;
+import com.electrician.tracker.domain.employee.EmployeePayment;
+import com.electrician.tracker.domain.employee.PaymentKind;
 import com.electrician.tracker.dto.employee.EmployeeWageSummary;
 import com.electrician.tracker.dto.employee.WorkedDay;
 
@@ -71,45 +72,61 @@ public final class AttendanceMath {
 
     /**
      * Per-employee totals with what each man has already been handed against
-     * them. A worker who has taken an advance but not yet worked a day still
-     * gets a row: he is owed a negative amount, which is exactly the thing the
-     * site foreman needs to see.
+     * them, advances and wages counted separately. A worker who has been paid
+     * but not yet worked a day still gets a row: he is owed a negative amount,
+     * which is exactly the thing worth seeing.
      */
     public static List<EmployeeWageSummary> summarizeByEmployee(List<Attendance> attendances,
-            List<EmployeeAdvance> advances) {
+            List<EmployeePayment> payments) {
         // Keyed by entity reference: within one persistence context there is a
         // single instance per row, and this also works for unsaved entities.
         Map<Employee, List<Attendance>> byEmployee = groupBy(attendances, Attendance::getEmployee);
-        Map<Employee, BigDecimal> advanceByEmployee = advanceTotals(advances);
+        Map<Employee, BigDecimal> advances = totalsByEmployee(payments, PaymentKind.ADVANCE);
+        Map<Employee, BigDecimal> wages = totalsByEmployee(payments, PaymentKind.WAGE);
         List<EmployeeWageSummary> summaries = new java.util.ArrayList<>();
         for (Map.Entry<Employee, List<Attendance>> entry : byEmployee.entrySet()) {
             summaries.add(toSummary(entry.getKey(), entry.getValue(),
-                    advanceByEmployee.getOrDefault(entry.getKey(), null)));
+                    advances.get(entry.getKey()), wages.get(entry.getKey())));
         }
-        for (Map.Entry<Employee, BigDecimal> entry : advanceByEmployee.entrySet()) {
-            if (!byEmployee.containsKey(entry.getKey())) {
-                summaries.add(toSummary(entry.getKey(), List.of(), entry.getValue()));
-            }
+        for (Employee paid : paidButAbsent(byEmployee, advances, wages)) {
+            summaries.add(toSummary(paid, List.of(), advances.get(paid), wages.get(paid)));
         }
         return summaries.stream()
                 .sorted(Comparator.comparing(EmployeeWageSummary::employeeName, Collator.getInstance(TURKISH)))
                 .toList();
     }
 
-    /** What each man has been handed on this site; absent when he has taken none. */
-    public static Map<Employee, BigDecimal> advanceTotals(List<EmployeeAdvance> advances) {
+    /** Men who have taken money in this set but worked none of its days. */
+    private static List<Employee> paidButAbsent(Map<Employee, List<Attendance>> worked,
+            Map<Employee, BigDecimal> advances, Map<Employee, BigDecimal> wages) {
+        Map<Employee, BigDecimal> everyone = new LinkedHashMap<>(advances);
+        everyone.putAll(wages);
+        return everyone.keySet().stream().filter(employee -> !worked.containsKey(employee)).toList();
+    }
+
+    /** What each man has been handed of one kind; absent when he has had none. */
+    public static Map<Employee, BigDecimal> totalsByEmployee(List<EmployeePayment> payments, PaymentKind kind) {
         Map<Employee, BigDecimal> totals = new LinkedHashMap<>();
-        for (EmployeeAdvance advance : advances) {
-            totals.merge(advance.getEmployee(), advance.getAmount(), BigDecimal::add);
+        for (EmployeePayment payment : payments) {
+            if (payment.getKind() == kind) {
+                totals.merge(payment.getEmployee(), payment.getAmount(), BigDecimal::add);
+            }
         }
         totals.replaceAll((employee, total) -> scale(total));
         return totals;
     }
 
-    /** Every advance on this site added up. */
-    public static BigDecimal totalAdvance(List<EmployeeAdvance> advances) {
-        return scale(advances.stream().map(EmployeeAdvance::getAmount)
+    /** Every payment of one kind added up. */
+    public static BigDecimal total(List<EmployeePayment> payments, PaymentKind kind) {
+        return scale(payments.stream()
+                .filter(payment -> payment.getKind() == kind)
+                .map(EmployeePayment::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    /** Everything handed over, of either kind. */
+    public static BigDecimal totalPaid(List<EmployeePayment> payments) {
+        return scale(payments.stream().map(EmployeePayment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     static <K> Map<K, List<Attendance>> groupBy(List<Attendance> attendances, Function<Attendance, K> key) {
@@ -120,11 +137,12 @@ public final class AttendanceMath {
         return groups;
     }
 
-    private static EmployeeWageSummary toSummary(Employee employee, List<Attendance> rows, BigDecimal advance) {
+    private static EmployeeWageSummary toSummary(Employee employee, List<Attendance> rows, BigDecimal advance,
+            BigDecimal wagePaid) {
         BigDecimal days = dayCount(rows);
         BigDecimal total = totalWage(rows);
         return new EmployeeWageSummary(employee.getId(), employee.getName(), employee.isMaster(), days,
-                averageWage(total, days), total, advance, workedDays(rows));
+                averageWage(total, days), total, advance, wagePaid, workedDays(rows));
     }
 
     static BigDecimal factorOf(Attendance attendance) {
